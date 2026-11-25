@@ -83,7 +83,7 @@ class MCGdiff(particles.FeynmanKac):
 
         # Diffusion noise schedule
         self.alpha = np.asarray(
-            diffusion.alphas_cumprod,
+            self.diffusion.alphas_cumprod,
             dtype=float
         )
 
@@ -240,24 +240,11 @@ class MCGdiff(particles.FeynmanKac):
 
         return log_C - log_g_parent
 
-    
-    # ---------------------------------------------------------
-    # Auxiliary ancestor selection
-    # ---------------------------------------------------------
-
-    def logeta(self, k, x):
-        """Look-ahead weights used by Chopin's Auxiliary PF."""
-
-        return self._log_omega(k + 1, x)
-
-
     # ---------------------------------------------------------
     # Feynman-Kac incremental potential
     # ---------------------------------------------------------
 
     def logG(self, k, xp, x):
-        """Incremental FK weights, accounting for Auxiliary PF correction."""
-
         if k == 0:
             return np.zeros(x.shape[0])
 

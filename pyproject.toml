@@ -14,18 +14,17 @@ dependencies = [
     "transformers",
     "huggingface-hub",
     "safetensors",
-
     # Sequential Monte Carlo (Nicolas Chopin)
     "particles",
-
     # Scientific computing
     "numpy",
     "scipy",
-
     # Image processing and visualization
     "pillow",
     "matplotlib",
     "tqdm",
+    "accelerate>=1.16.0",
+    "mcg-diff",
 ]
 
 [project.optional-dependencies]
@@ -55,3 +54,6 @@ target-version = "py311"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.uv.sources]
+mcg-diff = { git = "https://github.com/gabrielvc/mcg_diff.git" }
