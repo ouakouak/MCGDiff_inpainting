@@ -91,24 +91,54 @@ def load_cifar10_test_image(index=0, data_dir="data"):
     return image, label
 
 
-def central_square_observed_mask(image_shape=(3, 32, 32), size=8):
+def square_observed_mask(image_shape=(3, 32, 32), size=8,position="center"):
     """
-    Boolean CHW mask: True = observed; False = missing.
+    Create a square inpainting mask.
 
-    The same central square is missing in every color channel.
+    True: observed pixels.
+    False: missing pixels.
     """
-    channels, height, width = image_shape
 
-    if not isinstance(size, int) or not 1 <= size < min(height, width):
-        raise ValueError("Invalid square size.")
+    _, height, width = image_shape
 
-    top = (height - size) // 2
-    left = (width - size) // 2
+    if not 1 <= size <= min(height, width):
+        raise ValueError("Invalid mask size.")
 
-    mask = np.ones((channels, height, width), dtype=bool)
+    positions = {
+        "center": (
+            (height - size) // 2,
+            (width - size) // 2,
+        ),
+        "top_left": (0, 0),
+        "top_right": (0, width - size),
+        "bottom_left": (height - size, 0),
+        "bottom_right": (height - size, width - size),
+        "top": (0, (width - size) // 2),
+        "bottom": (height - size, (width - size) // 2),
+        "left": ((height - size) // 2, 0),
+        "right": ((height - size) // 2, width - size),
+    }
+
+    if isinstance(position, str):
+        if position not in positions:
+            raise ValueError("Unknown mask position.")
+
+        top, left = positions[position]
+
+    else:
+        top, left = position
+
+    if not (
+        0 <= top <= height - size
+        and 0 <= left <= width - size
+    ):
+        raise ValueError("Mask is outside the image.")
+
+    mask = np.ones(image_shape, dtype=bool)
+
     mask[:, top:top + size, left:left + size] = False
-    return mask
 
+    return mask
 
 def make_observation(image, observed_mask):
     """Return the flattened mask and observed values in CHW order."""

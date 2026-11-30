@@ -251,6 +251,14 @@ class MCGdiff(particles.FeynmanKac):
         return self._log_omega(k, xp)
     
 
+    # ---------------------------------------------------------
+    # Feynman-Kac auxiliary potential
+    # ---------------------------------------------------------
+    
+    def logeta(self, k, x):
+        return self._log_omega(k + 1, x)
+
+    
     def M(self, k, xp):
         """Sample particles from the guided backward diffusion transition.
 
