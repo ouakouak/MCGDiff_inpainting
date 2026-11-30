@@ -1,5 +1,9 @@
+"""
+DDIM diffusion adapter using Gabriel's mcg_diff package.
 
-"""DDIM diffusion adapter using Gabriel's mcg_diff package."""
+Load a pretrained CIFAR-10 diffusion model and compute backward
+DDIM transition parameters for the MCGdiff algorithm.
+"""
 
 import numpy as np
 import torch
@@ -9,13 +13,60 @@ from mcg_diff.sgm import ScoreModel, ddim_parameters
 
 
 class EpsilonNet(torch.nn.Module):
-    """Adapt flattened CIFAR-10 particles to Hugging Face UNet."""
+    """
+    Adapt flattened CIFAR-10 particles to the Hugging Face UNet.
+
+    Convert flattened particles into RGB images before noise
+    prediction and flatten the predicted noise back into vectors.
+
+    Parameters
+    ----------
+    unet : torch.nn.Module
+        Pretrained UNet used to predict diffusion noise.
+
+    Attributes
+    ----------
+    unet : torch.nn.Module
+        Underlying noise prediction network.
+    """
 
     def __init__(self, unet):
+        """
+        Initialize the noise prediction adapter.
+
+        Parameters
+        ----------
+        unet : torch.nn.Module
+            Pretrained Hugging Face UNet.
+        """
         super().__init__()
         self.unet = unet
 
     def forward(self, x, t):
+        """
+        Predict the noise associated with a batch of particles.
+
+        Parameters
+        ----------
+        x : torch.Tensor of shape (N, 3072)
+            Flattened CIFAR-10 particles at diffusion level t.
+        t : int
+            Current diffusion timestep, between 1 and 1000.
+
+        Returns
+        -------
+        torch.Tensor of shape (N, 3072)
+            Predicted noise for each flattened particle.
+
+        Notes
+        -----
+        CIFAR-10 images have shape (3, 32, 32).
+
+        Our diffusion convention includes the clean level t = 0,
+        whereas Hugging Face uses indices from 0 to 999.
+        Therefore, our timestep t corresponds to Hugging Face t - 1.
+        """
+
         # x: (N, 3072) -> (N, 3, 32, 32)
         images = x.reshape(-1, 3, 32, 32)
 
@@ -26,7 +77,46 @@ class EpsilonNet(torch.nn.Module):
 
 
 class Diffusion:
-    """Pretrained CIFAR-10 model with DDIM transitions."""
+    """
+    Pretrained CIFAR-10 diffusion model with DDIM transitions.
+
+    Provide an interface between the Hugging Face pretrained DDPM
+    model, Gabriel's DDIM implementation and the MCGdiff algorithm.
+
+    Parameters
+    ----------
+    model_id : str, optional
+        Hugging Face identifier of the pretrained diffusion model.
+    eta : float, optional
+        DDIM stochasticity parameter, between 0 and 1.
+        A value of 0 gives deterministic standard DDIM transitions,
+        while 1 corresponds to the fully stochastic DDIM setting.
+    device : str or torch.device, optional
+        Device used for model inference. CUDA is selected
+        automatically when available, otherwise CPU is used.
+    batch_size : int, optional
+        Maximum number of particles processed simultaneously
+        by the UNet.
+    final_std : float, optional
+        Positive standard deviation used for the final transition
+        to avoid a degenerate Gaussian transition in MCGdiff.
+
+    Attributes
+    ----------
+    device : torch.device
+        Device on which the model is evaluated.
+    eta : float
+        DDIM stochasticity parameter.
+    batch_size : int
+        Number of particles processed per inference batch.
+    final_std : float
+        Regularized standard deviation of the final transition.
+    alphas_cumprod : numpy.ndarray
+        Cumulative diffusion coefficients, including alpha_bar[0] = 1.
+    score_model : ScoreModel
+        Noise prediction model compatible with Gabriel's DDIM
+        implementation.
+    """
 
     def __init__(
         self,
@@ -36,6 +126,35 @@ class Diffusion:
         batch_size=32,
         final_std=0.01,
     ):
+        """
+        Initialize the pretrained diffusion model.
+
+        Parameters
+        ----------
+        model_id : str, optional
+            Identifier of the pretrained Hugging Face DDPM model.
+        eta : float, optional
+            DDIM stochasticity parameter.
+        device : str or torch.device, optional
+            Device used for inference.
+        batch_size : int, optional
+            Maximum number of particles per inference batch.
+        final_std : float, optional
+            Standard deviation of the regularized final transition.
+
+        Raises
+        ------
+        ValueError
+            If eta is outside [0, 1] or final_std is not positive.
+
+        Notes
+        -----
+        The pretrained UNet is frozen and used only for inference.
+        No additional training or gradient computation is required.
+
+        The cumulative diffusion coefficients are shifted to include
+        the clean level t = 0, for which alpha_bar[0] = 1.
+        """
         self.device = torch.device(
             device or ("cuda" if torch.cuda.is_available() else "cpu")
         )
@@ -78,16 +197,56 @@ class Diffusion:
 
     @torch.inference_mode()
     def transition(self, x, t, t_prev):
-        """Compute backward DDIM transition parameters.
+        """
+        Compute the parameters of a backward DDIM transition.
 
-        Args:
-            x: particles of shape (N, 3072)
-            t: current diffusion level
-            t_prev: next, less noisy level
+        The transition is represented by an isotropic Gaussian
+        distribution with a particle-dependent mean and a shared
+        scalar standard deviation.
 
-        Returns:
-            mean: NumPy array of shape (N, 3072)
-            std: scalar standard deviation
+        Parameters
+        ----------
+        x : array-like of shape (N, 3072)
+            Current flattened particles at diffusion level t.
+        t : int
+            Current diffusion timestep.
+        t_prev : int
+            Target diffusion timestep, corresponding to a less
+            noisy level.
+
+        Returns
+        -------
+        mean : numpy.ndarray of shape (N, 3072)
+            Mean of the backward transition for each particle.
+        std : float
+            Standard deviation shared by all particles and
+            coordinates.
+
+        Raises
+        ------
+        ValueError
+            If the timesteps do not satisfy
+            0 <= t_prev < t <= 1000, or if the particle array
+            does not have shape (N, 3072).
+
+        Notes
+        -----
+        Transition parameters are computed using Gabriel's
+        ddim_parameters function.
+
+        Particles are processed in batches to reduce memory usage
+        during UNet inference.
+
+        Standard DDIM has zero transition variance at the clean
+        level because alpha_bar[0] = 1. To avoid a degenerate
+        Gaussian transition in MCGdiff, the final standard
+        deviation is replaced by final_std.
+
+        This regularization modifies the final transition of the
+        original DDIM generative process.
+
+        This method only computes transition parameters.
+        Sampling from the transition is performed in MCGdiff.
         """
 
         if not 0 <= t_prev < t <= 1000:
@@ -129,7 +288,39 @@ class Diffusion:
 
 
 def make_timesteps(n_steps=100):
-    """Generate decreasing levels from 1000 to 0."""
+    """
+    Generate a decreasing sequence of diffusion timesteps.
+
+    Construct a regularly spaced grid between the maximum noise
+    level (1000) and the clean level (0), rounded to integers.
+
+    Parameters
+    ----------
+    n_steps : int, optional
+        Number of backward diffusion transitions, between
+        1 and 1000.
+
+    Returns
+    -------
+    list of int
+        Decreasing sequence of n_steps + 1 diffusion levels,
+        including both 1000 and 0.
+
+    Raises
+    ------
+    ValueError
+        If n_steps is outside the interval [1, 1000].
+
+    Examples
+    --------
+    >>> make_timesteps(n_steps=4)
+    [1000, 750, 500, 250, 0]
+
+    Notes
+    -----
+    The number of diffusion levels is one greater than the
+    number of transitions.
+    """
 
     if not 1 <= n_steps <= 1000:
         raise ValueError("n_steps must be between 1 and 1000.")
