@@ -185,7 +185,8 @@ The shared Python modules are intended to support independent experimental noteb
   C --- Mask difficulty       Mask size and position                                              Study reconstruction uncertainty and the effect of observation dimension on degeneracy
 
   D --- Resampling methods    Stratified, systematic, residual (and multinomial as a reference)   Compare estimator variability, diversity and convergence across particle counts
-  ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 For fair comparisons, keep the remaining parameters fixed and repeat runs across multiple seeds and test images. Reconstruction errors should be measured on missing coordinates only. Exact observation matching is necessary but does not establish posterior sampling correctness.
 
