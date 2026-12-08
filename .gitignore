@@ -1,6 +1,7 @@
 # Datasets
 data/
 src/data/
+src/results/resampling_study_smoke/
 
 # Python
 .venv/
