@@ -118,8 +118,17 @@ METHODS = {
 }
 
 # Problem dimensions used for Experiment F. N is deliberately fixed.
-PROBLEM_CONFIGS = [(8, 1), (8, 2), (8, 4), (80, 1), (80, 2), (80, 4),
-                   (800, 1), (800, 2), (800, 4)]
+PROBLEM_CONFIGS = [
+    (8, 1),
+    (8, 2),
+    (8, 4),
+    (80, 1),
+    (80, 2),
+    (80, 4),
+    (800, 1),
+    (800, 2),
+    (800, 4),
+]
 N_PARTICLES = CONFIG["n_particles"]
 SEEDS = list(range(30))
 
@@ -130,50 +139,9 @@ SMOKE_SEEDS = [0]
 
 N_REFERENCE_PLOT = 2000  # reference points kept for the scatter plots
 
-# Results location: Google Drive on Colab (survives a runtime reset),
-# the repository otherwise.
-DRIVE_ROOT = Path("/content/drive/MyDrive")
-DRIVE_RESULTS = DRIVE_ROOT / "mcgdiff" / "results" / "gm_study"
-LOCAL_RESULTS = SRC / "results" / "gm_study"
-
-
-def running_on_colab():
-    """
-    Tell whether the code runs on Google Colab.
-
-    Returns
-    -------
-    bool
-        True on a Colab runtime, including in a ``!python`` subprocess
-        launched from a Colab notebook.
-    """
-    return "google.colab" in sys.modules or "COLAB_RELEASE_TAG" in os.environ
-
-
-def default_results_dir():
-    """
-    Return the default folder of the full study.
-
-    Returns
-    -------
-    pathlib.Path
-        ``DRIVE_RESULTS`` on Colab, ``LOCAL_RESULTS`` elsewhere.
-
-    Raises
-    ------
-    SystemExit
-        On Colab when Google Drive is not mounted: results written to the
-        runtime disk would be lost at the next disconnection.
-    """
-    if not running_on_colab():
-        return LOCAL_RESULTS
-    if not DRIVE_ROOT.is_dir():
-        raise SystemExit(
-            "Google Drive is not mounted. Run "
-            "`from google.colab import drive; drive.mount('/content/drive')` "
-            "first, or pass --out-dir explicitly."
-        )
-    return DRIVE_RESULTS
+# Results are stored locally at the root of the repository.
+PROJECT_ROOT = SRC.parent
+DEFAULT_RESULTS_DIR = PROJECT_ROOT / "results" / "gm_study"
 
 
 def smoke_dir(results_dir):
@@ -493,7 +461,7 @@ def main():
     """Run every unfinished (seed, problem dimension, method) combination."""
     args = parse_args()
 
-    out_dir = args.out_dir or default_results_dir()
+    out_dir = args.out_dir or DEFAULT_RESULTS_DIR
     grid, seeds = run_grid(), SEEDS
     if args.n_seeds is not None:
         seeds = list(range(args.n_seeds))
