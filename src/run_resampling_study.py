@@ -77,7 +77,11 @@ CONFIG = {
 }
 RESAMPLING_METHODS = ["multinomial", "residual", "stratified", "systematic"]
 N = 64  # fixed number of particles
-SEEDS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+# 30 seeds: the differences between schemes are small, and a power analysis on a
+# first run with 10 seeds showed that 10 detect the multinomial/systematic gap in
+# the variance of logLt only about 40% of the time (about 80% with 30).
+# Seeds are consecutive, so seeds 0-9 are shared with the other experiments.
+SEEDS = list(range(30))
 ESSRMIN = 1.0  # resample at every transition (see the module docstring)
 BATCH_SIZE = 8
 CHECKPOINT_EVERY = 25  # diffusion steps
