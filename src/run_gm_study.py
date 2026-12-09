@@ -94,14 +94,13 @@ SRC = Path(__file__).resolve().parent
 # Settings shared by all runs; written in every JSON summary and checked
 # when a finished run is found on disk.
 CONFIG = {
-    # Defaults inherited from mcgdiff_inpainting.experiments.run_mcgdiff.
     "n_particles": 64,
-    "n_steps": 100,
+    "n_steps": 20,
+    "T": 1000,
     "eta": 1.0,
     "final_std": 0.01,
-    "beta_start": 1e-4,
-    "beta_end": 0.02,
-    # Parameters specific to the Gaussian-mixture test problem.
+    "beta_start": 0.2,
+    "beta_end": 1e-4,
     "spacing": 8.0,
     "operator": "random",
     "resampling": "systematic",
@@ -282,17 +281,20 @@ def run_smc(problem, N, seed, method):
     model_class = METHODS[method]
     np.random.seed(seed)
 
+    alphas_cumprod = linear_alphas_cumprod(
+        T=CONFIG["T"],
+        beta_start=CONFIG["beta_start"],
+        beta_end=CONFIG["beta_end"],
+    )
     diffusion = GMDiffusion(
         problem.prior_rot,
         eta=CONFIG["eta"],
         final_std=CONFIG["final_std"],
-        alphas_cumprod=linear_alphas_cumprod(
-            beta_start=CONFIG["beta_start"], beta_end=CONFIG["beta_end"]
-        ),
+        alphas_cumprod=alphas_cumprod,
     )
     flat_mask = np.zeros(problem.d_x, dtype=bool)
     flat_mask[: problem.d_y] = True
-    timesteps = make_timesteps(n_steps=CONFIG["n_steps"])
+    timesteps = make_timesteps(n_steps=CONFIG["n_steps"], alphas_cumprod=alphas_cumprod)
     fk = model_class(diffusion, problem.y_bar, flat_mask, timesteps)
     # Match the shared experiments.run_mcgdiff pipeline: do not override
     # particles.SMC defaults such as ESSrmin.

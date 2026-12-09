@@ -52,19 +52,28 @@ def linear_alphas_cumprod(T=1000, beta_start=0.2, beta_end=1e-4):
     return np.concatenate([[1.0], np.cumprod(1.0 - betas)])
 
 
-def make_timesteps(n_steps=100, T=1000):
+def make_timesteps(n_steps=20, T=1000, alphas_cumprod=None):
     """
-    Decreasing DDIM time grid from ``T`` to ``0``.
-
-    Same grid as ``mcgdiff_inpainting.diffusion.make_timesteps``, without
-    the PyTorch dependency.
-
-    Returns
-    -------
-    list of int
-        ``n_steps + 1`` timesteps, from ``T`` down to ``0``.
+    DDIM time grid, uniform in ``sqrt(alpha_bar)`` (2nd constraint of the
+    paper's Fig. 8 caption, Annexe B.3.1): pick ``n_steps + 1`` values of
+    ``sqrt(abar)`` uniformly in ``[sqrt(abar_T), sqrt(abar_0) = 1]`` and map
+    them back to integer timesteps (``sqrt(abar_t)`` is strictly decreasing
+    in ``t``). Returns timesteps from ``T`` down to ``0`` (repo convention).
     """
-    return np.rint(np.linspace(T, 0, n_steps + 1)).astype(int).tolist()
+    if alphas_cumprod is None:
+        alphas_cumprod = linear_alphas_cumprod(T=T)
+    s = np.sqrt(np.asarray(alphas_cumprod, dtype=float))
+    s_grid = np.linspace(s[-1], s[0], n_steps + 1)
+    t_grid = np.interp(s_grid, s[::-1], np.arange(T, -1, -1))
+    ts = np.rint(t_grid).astype(int)
+    ts[0], ts[-1] = T, 0
+    out = [T]
+    for v in ts[1:]:
+        if 0 <= v < out[-1]:
+            out.append(int(v))
+    if out[-1] != 0:
+        out.append(0)
+    return out
 
 
 class GaussianMixturePrior:
