@@ -23,22 +23,30 @@ import numpy as np
 from mcgdiff_inpainting.mcgdiff import MCGdiff
 
 
-def linear_alphas_cumprod(T=1000, beta_start=1e-4, beta_end=0.02):
+def linear_alphas_cumprod(T=1000, beta_start=0.2, beta_end=1e-4):
     """
-    Cumulative products of a linear DDPM noise schedule.
+    Cumulative products of the linearly DECREASING noise schedule of
+    Annexe B.3.1 of the paper: betas from ``beta_start = 0.2`` down to
+    ``beta_end = 1e-4``, hence ``alpha_bar[T] ~ 1e-47``.
+
+    Note: the image pipeline (``diffusion.Diffusion`` with the pretrained
+    HuggingFace model) uses the increasing DDPM schedule 1e-4 -> 0.02 of that
+    model; this function is only for the synthetic Gaussian-mixture
+    experiment, where there is no pretrained model.
 
     Parameters
     ----------
     T : int
         Number of diffusion steps.
     beta_start, beta_end : float
-        First and last value of the linearly spaced ``beta_t``.
+        First and last value of the linearly spaced ``betas``
+        (``beta_start > beta_end``).
 
     Returns
     -------
     numpy.ndarray of shape (T + 1,)
-        ``alpha_bar[0] = 1`` (clean level) and ``alpha_bar[t]`` for
-        ``t = 1, ..., T``, the same convention as in the paper.
+        ``alphas_cumprod[0] = 1`` (clean level, repo convention) and
+        ``alphas_cumprod[t]`` for ``t = 1, ..., T``.
     """
     betas = np.linspace(beta_start, beta_end, T)
     return np.concatenate([[1.0], np.cumprod(1.0 - betas)])
@@ -150,32 +158,47 @@ class GaussianMixturePrior:
 
 class GMDiffusion:
     """
-    Diffusion model with exact score, interchangeable with ``Diffusion``.
+    Diffusion model with the EXACT score of a Gaussian-mixture prior: no
+    neural network is involved.
+
+    Drop-in replacement for ``mcgdiff_inpainting.diffusion.Diffusion``: same
+    interface (``alphas_cumprod`` with ``alphas_cumprod[0] = 1``, and
+    ``transition(x, t, t_prev) -> (mean, std)``), so the unchanged ``MCGdiff``
+    class runs on it. As in Annexe B.3.1 of the paper ("Score"), every noisy
+    marginal ``q_t`` of a Gaussian mixture with identity covariances is
+    itself a Gaussian mixture, so its score is available in closed form and
+    is the optimum of the training objective (1.4).
 
     Parameters
     ----------
     prior : GaussianMixturePrior
-        Prior in the basis in which the filter runs.
-    eta : float
-        DDIM stochasticity (``eta = 1`` gives the DDPM variance, as in
-        the paper).
-    final_std : float or None
-        Standard deviation of the last transition ``t_1 -> 0``. DDIM
-        with ``eta = 1`` has zero variance there, so it has to be set by
-        hand. ``None`` uses ``sqrt(1 - abar_{t_1})``, i.e. the noise level
-        of the forward process at ``t_1``, which keeps the last weight
-        ``p_0(y | x_1) / q_{1|0}(x_1 | y)`` well conditioned. The CIFAR
-        experiments use ``0.01``.
+        Prior in the basis in which the filter runs (e.g. the SVD basis
+        ``Vbar`` of Section 2.1; the covariance stays ``I`` there).
+    eta : float, optional
+        DDIM stochasticity. ``eta = 1`` gives the DDPM variance, as in the
+        paper. Default is 1.0.
+    final_std : float, optional
+        Standard deviation of the last transition ``t_1 -> 0``. DDIM with
+        ``eta = 1`` has zero variance there, so it must be set by hand.
+        Default is ``0.01``, i.e. ``kappa^2 = 1e-4`` of Annexe B.3.1 (the
+        CIFAR-10 experiments of the repo use the same value). ``None``
+        falls back to ``sqrt(1 - alpha_bar[t_1])``.
     alphas_cumprod : numpy.ndarray, optional
-        Noise schedule, default ``linear_alphas_cumprod()``.
+        Noise schedule with ``alphas_cumprod[0] = 1``. Default is
+        ``linear_alphas_cumprod()``, the DECREASING schedule of Annexe B.3.1
+        (betas 0.2 -> 1e-4, ``alpha_bar[T] ~ 1e-47``). Do NOT use this class
+        for the image pipeline: there, keep the DDPM schedule of the
+        pretrained HF model via ``diffusion.Diffusion``.
 
     Attributes
     ----------
+    prior : GaussianMixturePrior
+    eta : float
+    final_std : float or None
     alphas_cumprod : numpy.ndarray
-        Schedule with ``alphas_cumprod[0] = 1``.
     """
 
-    def __init__(self, prior, eta=1.0, final_std=None, alphas_cumprod=None):
+    def __init__(self, prior, eta=1.0, final_std=0.01, alphas_cumprod=None):
         self.prior = prior
         self.eta = eta
         self.final_std = final_std
@@ -185,7 +208,8 @@ class GMDiffusion:
 
     def transition(self, x, t, t_prev):
         """
-        DDIM backward kernel ``p_{t_prev}(. | x_t)``, Eq. (1.3).
+        DDIM backward kernel ``p_{t_prev}(. | x_t)``, Eq. (1.3), with the
+        exact score of the mixture.
 
         Parameters
         ----------
@@ -199,12 +223,28 @@ class GMDiffusion:
         mean : numpy.ndarray of shape (n, d)
         std : float
             Common standard deviation of the Gaussian kernel.
+
+        Notes
+        -----
+        ``x0_hat`` is Tweedie's ``E[x0 | x_t]`` written in the numerically
+        stable form ``sqrt(a) * x + (1 - a) * E[mu | x_t]``. It is
+        algebraically identical to ``(x + (1 - a) grad log q_t) / sqrt(a)``
+        but, unlike the latter, stays correct when ``alpha_bar ~ 1e-47``
+        (the paper's decreasing schedule): there ``1 - a`` rounds to ``1.0``
+        in float64 and the naive form cancels catastrophically and divides
+        by ``sqrt(a) ~ 1e-23``.
         """
         a_t, a_p = self.alphas_cumprod[t], self.alphas_cumprod[t_prev]
-        eps = self.prior.eps(x, a_t)
-        x0_hat = (x - np.sqrt(1 - a_t) * eps) / np.sqrt(a_t)  # chi_{0|t}
+        r = self.prior.responsibilities(x, scale=np.sqrt(a_t))
+        mu_bar = r @ self.prior.means  # E[mu | x_t]
+        x0_hat = np.sqrt(a_t) * x + (1.0 - a_t) * mu_bar  # stable Tweedie
+        eps = np.sqrt(1.0 - a_t) * (
+            x - np.sqrt(a_t) * mu_bar
+        )  # -sqrt(1-a) * grad log q_t
         sigma = self.eta * np.sqrt((1 - a_p) / (1 - a_t) * (1 - a_t / a_p))
-        mean = np.sqrt(a_p) * x0_hat + np.sqrt(1 - a_p - sigma**2) * eps
+        mean = (
+            np.sqrt(a_p) * x0_hat + np.sqrt(max(0.0, 1 - a_p - sigma**2)) * eps
+        )  # Eq. (1.3)
         if t_prev == 0:
             sigma = np.sqrt(1 - a_t) if self.final_std is None else self.final_std
         return mean, float(sigma)
