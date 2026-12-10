@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "dataset": "CIFAR-10",
+  "split": "test",
+  "selection_seed": 42,
+  "generator": "numpy.default_rng/PCG64",
+  "numpy_version": "2.4.6",
+  "images": [
+    {
+      "index": 885,
+      "label": 0,
+      "class_name": "airplane",
+      "sha256": "350c350a4352fabb16f11841b3e633b9e1b5dc7d90653613b3b4d91e255b43c7"
+    },
+    {
+      "index": 7733,
+      "label": 0,
+      "class_name": "airplane",
+      "sha256": "8a783a890d19dfddce7d872d4f5f3fee1a2884edaa6334f23f001a7198bb8764"
+    },
+    {
+      "index": 4378,
+      "label": 1,
+      "class_name": "automobile",
+      "sha256": "20bfdb4275b42b46c94b23c58d9011910a6aefbbf36eae5a96b54b7151ecd976"
+    },
+    {
+      "index": 4430,
+      "label": 1,
+      "class_name": "automobile",
+      "sha256": "eb4a454fd83b26d221b724ec45aa53a2cb2fa53ff3fa525b9edc58bc6d2b2231"
+    },
+    {
+      "index": 837,
+      "label": 2,
+      "class_name": "bird",
+      "sha256": "9d3c23c633360cf2780463d149c09d81cbc902e184fd0a6d77c45a29922d8157"
+    },
+    {
+      "index": 6930,
+      "label": 2,
+      "class_name": "bird",
+      "sha256": "bb762142c2dfdb9d44757832a4b332cfdf07418fbe4b1d95baf77eae823a087f"
+    },
+    {
+      "index": 916,
+      "label": 3,
+      "class_name": "cat",
+      "sha256": "eb20b3b98429e7aa062c5087fea2c09f2630c86dbe52bed0c692a1e684aa8be4"
+    },
+    {
+      "index": 5306,
+      "label": 3,
+      "class_name": "cat",
+      "sha256": "e6d54cbfee2408b5b1a7e76eb35e6f053ba60d259118ece7e0930ce69afa3cf7"
+    },
+    {
+      "index": 7132,
+      "label": 4,
+      "class_name": "deer",
+      "sha256": "37ac8c561247c0d7d646ef7c9174b46946edc7b68045355f4f2029da9c95a9ba"
+    },
+    {
+      "index": 7325,
+      "label": 4,
+      "class_name": "deer",
+      "sha256": "a50e53c3f65d6a4ff56d66d185910db0b0e5f7508de1cc4bd328426418917602"
+    },
+    {
+      "index": 5222,
+      "label": 5,
+      "class_name": "dog",
+      "sha256": "c2f3c1bdff7a0ef267acf8245ff8c340b186f70208f5d5250833a414ffa4bd4a"
+    },
+    {
+      "index": 7716,
+      "label": 5,
+      "class_name": "dog",
+      "sha256": "2f57cf0a0b50b0db38fba9e0862fe4c8721ff1ef484cca2acf243db74d06e5b8"
+    },
+    {
+      "index": 4650,
+      "label": 6,
+      "class_name": "frog",
+      "sha256": "93c9afd400d28f2cca8800586c7870a1c45d788cd32aff86dfd105f48fa1000f"
+    },
+    {
+      "index": 8468,
+      "label": 6,
+      "class_name": "frog",
+      "sha256": "11f5167dc89919b01e56a6a3eed98b1a4239c86df71646b2027ccae82cf74095"
+    },
+    {
+      "index": 1878,
+      "label": 7,
+      "class_name": "horse",
+      "sha256": "5f3ce6800677caccaba6b5cdf2cfa104e0c4e43b088f05b8a950b0b8b640a4f5"
+    },
+    {
+      "index": 3802,
+      "label": 7,
+      "class_name": "horse",
+      "sha256": "f19148f4d67673976cbcb4118ae1a685e6d511cf1b62c40409dc154256aad4b2"
+    },
+    {
+      "index": 6602,
+      "label": 8,
+      "class_name": "ship",
+      "sha256": "3ed9df16d11830a3da1387bf71e9ff072df9c5c9baa5f279a9d313e1d999b9b6"
+    },
+    {
+      "index": 8041,
+      "label": 8,
+      "class_name": "ship",
+      "sha256": "f5db8f9ab935d042862d9cd70ebde42fda82915268134d70772db78aaab44bc2"
+    },
+    {
+      "index": 5335,
+      "label": 9,
+      "class_name": "truck",
+      "sha256": "b087c3a4deb0a4bfe6f858c7426fbc991802fd804ade9328437212dae0410437"
+    },
+    {
+      "index": 8323,
+      "label": 9,
+      "class_name": "truck",
+      "sha256": "2eb970deddd79b1dfaf20813951801338da605499281e801826e36be911e878c"
+    }
+  ]
+}
