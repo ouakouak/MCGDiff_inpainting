@@ -32,10 +32,21 @@ Two studies
 -----------
 - Default: one image (CIFAR-10 test image 6) and 30 seeds per scheme. This is
   the detailed study of the variability across seeds.
-- ``--images``: the 20 test images shared by the group (two per class, drawn
-  with seed 42, listed in ``studies/shared/cifar10_test_20_seed42.json``),
-  with a few seeds per image. It checks that the conclusions do not depend on
-  one image. Each image is checked against the hash stored in the selection.
+- ``--images``: test images taken from the selection shared by the group (two
+  per class, drawn with seed 42, listed in
+  ``studies/shared/cifar10_test_20_seed42.json``), with seeds 0 to 4. By
+  default one image per class is used, the first of its class in the file
+  (10 images, 200 runs); ``--per-class 2`` uses all 20. It checks that the
+  conclusions do not depend on one image. Each image is checked against the
+  hash stored in the selection.
+
+Reproducibility
+---------------
+Every run sets the NumPy and PyTorch seeds, and cuDNN is asked for
+deterministic algorithms, so the same command on the same hardware and
+software gives the same numbers. Each summary records the git commit, the
+library versions, the device and the batch size, since another GPU or
+library version can change the last digits (not the statistics).
 
 Seeds form the outer loop, so each finished seed gives a complete set across
 the schemes (and across the images with ``--images``): if the study has to
@@ -49,7 +60,7 @@ Usage (from the MCGDiff_inpainting folder)::
 
     python src/run_resampling_study.py --smoke    # quick check first
     python src/run_resampling_study.py            # study on image 6
-    python src/run_resampling_study.py --images   # study on the 20 images
+    python src/run_resampling_study.py --images   # one image per class
     python src/run_resampling_study.py --out-dir /some/folder
 
 If the process stops, run the same command again: it resumes where it ended.
@@ -60,6 +71,7 @@ import hashlib
 import json
 import os
 import pickle
+import subprocess
 import sys
 import tarfile
 from pathlib import Path
@@ -100,11 +112,15 @@ ESSRMIN = 1.0  # resample at every transition (see the module docstring)
 BATCH_SIZE = 8
 CHECKPOINT_EVERY = 25  # diffusion steps
 
-# Study on the 20 images shared by the group (--images).
+# Study on the images shared by the group (--images).
 SHARED_IMAGES = SRC.parent / "studies" / "shared" / "cifar10_test_20_seed42.json"
+# Images per class, taken in the order of the shared file. The file holds two
+# random images per class; the first of each class is itself a random image, so
+# this rule picks 10 images fixed in advance, common to the whole group.
+IMAGES_PER_CLASS = 1
 # Seeds per image, run as the outer loop: the study can be stopped after any
 # complete seed. Variances are then pooled across images (about 4 degrees of
-# freedom per image and scheme with 5 seeds, 80 in total).
+# freedom per image and scheme with 5 seeds, 40 in total over 10 images).
 IMAGES_N_SEEDS = 5
 # Particles per network call. The network is evaluated two or three times on
 # all particles at each diffusion step; one call of 64 instead of eight calls
@@ -233,9 +249,9 @@ def run_stem(out_dir, resampling, seed, image_index=None):
     return out_dir / f"{prefix}{resampling}_seed{seed:02d}"
 
 
-def load_shared_images(path, data_dir):
+def load_shared_images(path, data_dir, per_class=IMAGES_PER_CLASS):
     """
-    Load the images of the group's shared selection and check them.
+    Load images of the group's shared selection and check them.
 
     Parameters
     ----------
@@ -244,12 +260,15 @@ def load_shared_images(path, data_dir):
         indices, labels and SHA-256 hashes of the raw pixel bytes.
     data_dir : pathlib.Path
         Folder of the CIFAR-10 archive.
+    per_class : int, optional
+        Number of images kept per class: the first ones of their class, in
+        the order of the file (default ``IMAGES_PER_CLASS``).
 
     Returns
     -------
     list of (int, str, numpy.ndarray)
         Index, class name and image (shape (3, 32, 32), values in [-1, 1])
-        for each selected image, in the order of the file.
+        for each kept image, in the order of the file.
 
     Raises
     ------
@@ -265,7 +284,11 @@ def load_shared_images(path, data_dir):
     (``pixels / 127.5 - 1``).
     """
     selection = json.loads(path.read_text())
-    items = selection["images"]
+    items, kept = [], {}
+    for item in selection["images"]:
+        kept[item["label"]] = kept.get(item["label"], 0) + 1
+        if kept[item["label"]] <= per_class:
+            items.append(item)
     load_cifar10_test_image(index=items[0]["index"], data_dir=data_dir)
     archive_path = Path(data_dir) / "cifar-10-binary.tar.gz"
     with (
@@ -283,6 +306,44 @@ def load_shared_images(path, data_dir):
         image = record[1:].reshape(3, 32, 32).astype(np.float64) / 127.5 - 1.0
         images.append((item["index"], item["class_name"], image))
     return images
+
+
+def environment(device, batch_size):
+    """
+    Describe the code and software that produced a run.
+
+    Parameters
+    ----------
+    device : torch.device or str
+        Device used by the diffusion model.
+    batch_size : int
+        Particles per network call.
+
+    Returns
+    -------
+    dict
+        Git commit of the repository (None outside a git checkout), library
+        versions, GPU name (or ``"cpu"``) and batch size. Stored in each
+        summary so that a result can be traced and reproduced.
+    """
+    try:
+        commit = subprocess.run(
+            ["git", "-C", str(SRC), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        commit = None
+    gpu = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
+    return {
+        "git_commit": commit,
+        "torch_version": torch.__version__,
+        "particles_version": getattr(particles, "__version__", None),
+        "numpy_version": np.__version__,
+        "device": gpu if str(device) != "cpu" else "cpu",
+        "batch_size": batch_size,
+    }
 
 
 def save_checkpoint(path, settings, smc, diagnostics, elapsed):
@@ -514,7 +575,8 @@ def parse_args():
     Returns
     -------
     argparse.Namespace
-        ``smoke`` (bool), ``images`` (bool), ``n_seeds`` (int),
+        ``smoke`` (bool), ``images`` (bool), ``per_class`` (int),
+        ``n_seeds`` (int),
         ``batch_size`` (int or None) and ``out_dir`` (pathlib.Path or None).
     """
     parser = argparse.ArgumentParser(
@@ -529,7 +591,14 @@ def parse_args():
     parser.add_argument(
         "--images",
         action="store_true",
-        help="run on the 20 images shared by the group instead of image 6",
+        help="run on images of the selection shared by the group instead of image 6",
+    )
+    parser.add_argument(
+        "--per-class",
+        type=int,
+        default=IMAGES_PER_CLASS,
+        help=f"images per class with --images (default {IMAGES_PER_CLASS}: "
+        "the first image of each class in the shared file; 2 = all 20)",
     )
     parser.add_argument(
         "--n-seeds",
@@ -563,7 +632,7 @@ def main():
     n_particles = N
     if args.images:
         seeds, batch_size = list(range(args.n_seeds)), IMAGES_BATCH_SIZE
-        images = load_shared_images(SHARED_IMAGES, SRC / "data")
+        images = load_shared_images(SHARED_IMAGES, SRC / "data", args.per_class)
     else:
         seeds, batch_size = SEEDS, BATCH_SIZE
         image, _ = load_cifar10_test_image(
@@ -588,9 +657,13 @@ def main():
     )
     hidden = ~mask.reshape(-1)
 
+    # Same numbers for the same command on the same hardware and software.
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
     diffusion = Diffusion(
         eta=CONFIG["eta"], final_std=CONFIG["final_std"], batch_size=batch_size
     )
+    run_environment = environment(diffusion.device, batch_size)
     print(
         "Device:",
         diffusion.device,
@@ -644,7 +717,7 @@ def main():
                 summary = summarize(
                     result, hidden, truth, n_particles, seed, resampling, config
                 )
-                summary["batch_size"] = batch_size
+                summary.update(run_environment)
                 summary_path.write_text(json.dumps(summary, indent=2))
                 checkpoint.unlink(missing_ok=True)
 
