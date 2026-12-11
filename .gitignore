@@ -2,6 +2,7 @@
 data/
 src/data/
 src/results/resampling_study_smoke/
+src/results/resampling_images_smoke/
 
 # Python
 .venv/

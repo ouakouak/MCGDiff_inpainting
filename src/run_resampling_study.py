@@ -28,26 +28,40 @@ Measures saved for each run
 - ``within_filter_var``: weighted variance of the hidden pixels in one run.
 - ``n_resampled``: number of transitions that resampled (forcing check).
 
+Two studies
+-----------
+- Default: one image (CIFAR-10 test image 6) and 30 seeds per scheme. This is
+  the detailed study of the variability across seeds.
+- ``--images``: the 20 test images shared by the group (two per class, drawn
+  with seed 42, listed in ``studies/shared/cifar10_test_20_seed42.json``),
+  with a few seeds per image. It checks that the conclusions do not depend on
+  one image. Each image is checked against the hash stored in the selection.
+
 Seeds form the outer loop, so each finished seed gives a complete set across
-the four schemes. Each run is saved as soon as it ends, and finished runs are
-skipped when the script is restarted. A run in progress is checkpointed every
-25 diffusion steps and resumes from its last checkpoint, which makes the study
-safe against Google Colab disconnections when the results live on Drive.
+the schemes (and across the images with ``--images``): if the study has to
+stop early, the finished part is still balanced. Each run is saved as soon as
+it ends, and finished runs are skipped when the script is restarted. A run in
+progress is checkpointed every 25 diffusion steps and resumes from its last
+checkpoint, which makes the study safe against Google Colab disconnections
+when the results live on Drive.
 
 Usage (from the MCGDiff_inpainting folder)::
 
     python src/run_resampling_study.py --smoke    # quick check first
-    python src/run_resampling_study.py            # full study
+    python src/run_resampling_study.py            # study on image 6
+    python src/run_resampling_study.py --images   # study on the 20 images
     python src/run_resampling_study.py --out-dir /some/folder
 
 If the process stops, run the same command again: it resumes where it ended.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import pickle
 import sys
+import tarfile
 from pathlib import Path
 from time import perf_counter
 
@@ -86,16 +100,41 @@ ESSRMIN = 1.0  # resample at every transition (see the module docstring)
 BATCH_SIZE = 8
 CHECKPOINT_EVERY = 25  # diffusion steps
 
+# Study on the 20 images shared by the group (--images).
+SHARED_IMAGES = SRC.parent / "studies" / "shared" / "cifar10_test_20_seed42.json"
+# Seeds per image, run as the outer loop: the study can be stopped after any
+# complete seed. Variances are then pooled across images (about 4 degrees of
+# freedom per image and scheme with 5 seeds, 80 in total).
+IMAGES_N_SEEDS = 5
+# Particles per network call. The network is evaluated two or three times on
+# all particles at each diffusion step; one call of 64 instead of eight calls
+# of 8 should use the GPU better (same computation, tiny rounding differences).
+# Not part of the saved settings, so it can be changed between restarts.
+IMAGES_BATCH_SIZE = 64
+
 # Smaller settings used by --smoke to check the whole pipeline quickly.
 SMOKE_N_STEPS = 10
 SMOKE_N = 16
 SMOKE_SEEDS = [0]
+SMOKE_N_IMAGES = 2
 
-# Results location: Google Drive on Colab (survives a runtime reset),
-# the repository otherwise.
+# Results location: Google Drive on Colab (survives a runtime reset), the
+# output folder on Kaggle (kept by "Save & Run All"), the repository otherwise.
 DRIVE_ROOT = Path("/content/drive/MyDrive")
-DRIVE_RESULTS = DRIVE_ROOT / "mcgdiff" / "results" / "resampling_study"
-LOCAL_RESULTS = SRC / "results" / "resampling_study"
+KAGGLE_ROOT = Path("/kaggle/working")
+STUDY_NAMES = {False: "resampling_study", True: "resampling_images"}
+
+
+def running_on_kaggle():
+    """
+    Tell whether the code runs in a Kaggle notebook.
+
+    Returns
+    -------
+    bool
+        True when the Kaggle kernel environment variable is set.
+    """
+    return "KAGGLE_KERNEL_RUN_TYPE" in os.environ
 
 
 def running_on_colab():
@@ -111,14 +150,23 @@ def running_on_colab():
     return "google.colab" in sys.modules or "COLAB_RELEASE_TAG" in os.environ
 
 
-def default_results_dir():
+def default_results_dir(images=False):
     """
-    Return the default folder of the full study.
+    Return the default folder of a full study.
+
+    Parameters
+    ----------
+    images : bool, optional
+        True for the study on the 20 shared images, False (default) for the
+        study on image 6.
 
     Returns
     -------
     pathlib.Path
-        ``DRIVE_RESULTS`` on Colab, ``LOCAL_RESULTS`` elsewhere.
+        ``MyDrive/mcgdiff/results/<study>`` on Colab,
+        ``/kaggle/working/results/<study>`` on Kaggle and
+        ``src/results/<study>`` elsewhere, where ``<study>`` is
+        ``resampling_study`` or ``resampling_images``.
 
     Raises
     ------
@@ -126,15 +174,18 @@ def default_results_dir():
         On Colab when Google Drive is not mounted: results written to the
         runtime disk would be lost at the next disconnection.
     """
+    name = STUDY_NAMES[images]
+    if running_on_kaggle():
+        return KAGGLE_ROOT / "results" / name
     if not running_on_colab():
-        return LOCAL_RESULTS
+        return SRC / "results" / name
     if not DRIVE_ROOT.is_dir():
         raise SystemExit(
             "Google Drive is not mounted. Run "
             "`from google.colab import drive; drive.mount('/content/drive')` "
             "first, or pass --out-dir explicitly."
         )
-    return DRIVE_RESULTS
+    return DRIVE_ROOT / "mcgdiff" / "results" / name
 
 
 def smoke_dir(results_dir):
@@ -155,7 +206,7 @@ def smoke_dir(results_dir):
     return results_dir.with_name(results_dir.name + "_smoke")
 
 
-def run_stem(out_dir, resampling, seed):
+def run_stem(out_dir, resampling, seed, image_index=None):
     """
     Return the common path, without suffix, of the files of one run.
 
@@ -167,14 +218,71 @@ def run_stem(out_dir, resampling, seed):
         Name of the resampling scheme.
     seed : int
         Random seed of the run.
+    image_index : int, optional
+        CIFAR-10 test index, given in the study on several images only.
 
     Returns
     -------
     pathlib.Path
-        For example ``out_dir / "stratified_seed03"``; the run writes
-        ``.json``, ``.csv``, ``.npz`` and, while running, ``.ckpt`` files.
+        For example ``out_dir / "stratified_seed03"``, or
+        ``out_dir / "img0885_stratified_seed03"`` with an image index; the
+        run writes ``.json``, ``.csv``, ``.npz`` and, while running,
+        ``.ckpt`` files.
     """
-    return out_dir / f"{resampling}_seed{seed:02d}"
+    prefix = "" if image_index is None else f"img{image_index:04d}_"
+    return out_dir / f"{prefix}{resampling}_seed{seed:02d}"
+
+
+def load_shared_images(path, data_dir):
+    """
+    Load the images of the group's shared selection and check them.
+
+    Parameters
+    ----------
+    path : pathlib.Path
+        Selection file (``cifar10_test_20_seed42.json``): CIFAR-10 test
+        indices, labels and SHA-256 hashes of the raw pixel bytes.
+    data_dir : pathlib.Path
+        Folder of the CIFAR-10 archive.
+
+    Returns
+    -------
+    list of (int, str, numpy.ndarray)
+        Index, class name and image (shape (3, 32, 32), values in [-1, 1])
+        for each selected image, in the order of the file.
+
+    Raises
+    ------
+    SystemExit
+        If an image or its label does not match the selection, so that every
+        member of the group works on exactly the same data.
+
+    Notes
+    -----
+    ``load_cifar10_test_image`` checks the MD5 of the whole archive at every
+    call (about 10 s). It is called once, for the download and the check;
+    the test batch is then read once and converted the same way
+    (``pixels / 127.5 - 1``).
+    """
+    selection = json.loads(path.read_text())
+    items = selection["images"]
+    load_cifar10_test_image(index=items[0]["index"], data_dir=data_dir)
+    archive_path = Path(data_dir) / "cifar-10-binary.tar.gz"
+    with (
+        tarfile.open(archive_path, "r:gz") as archive,
+        archive.extractfile("cifar-10-batches-bin/test_batch.bin") as member,
+    ):
+        records = np.frombuffer(member.read(), dtype=np.uint8).reshape(-1, 3073)
+
+    images = []
+    for item in items:
+        record = records[item["index"]]
+        digest = hashlib.sha256(record[1:].tobytes()).hexdigest()
+        if digest != item["sha256"] or int(record[0]) != item["label"]:
+            raise SystemExit(f"Image {item['index']} does not match {path.name}.")
+        image = record[1:].reshape(3, 32, 32).astype(np.float64) / 127.5 - 1.0
+        images.append((item["index"], item["class_name"], image))
+    return images
 
 
 def save_checkpoint(path, settings, smc, diagnostics, elapsed):
@@ -215,7 +323,9 @@ def save_checkpoint(path, settings, smc, diagnostics, elapsed):
     os.replace(temporary, path)
 
 
-def run_with_checkpoints(diffusion, image, mask, N, seed, resampling, path, every):
+def run_with_checkpoints(
+    diffusion, image, mask, N, seed, resampling, path, every, config=CONFIG
+):
     """
     Run MCGdiff once, resumable from a checkpoint.
 
@@ -241,6 +351,8 @@ def run_with_checkpoints(diffusion, image, mask, N, seed, resampling, path, ever
         Checkpoint file. Loaded if it exists, then overwritten.
     every : int
         Number of diffusion steps between two checkpoints.
+    config : dict, optional
+        Image, mask and diffusion settings of the run (default ``CONFIG``).
 
     Returns
     -------
@@ -257,7 +369,7 @@ def run_with_checkpoints(diffusion, image, mask, N, seed, resampling, path, ever
     torch.manual_seed(seed)
 
     flat_mask, y = make_observation(image, mask)
-    timesteps = make_timesteps(n_steps=CONFIG["n_steps"])
+    timesteps = make_timesteps(n_steps=config["n_steps"])
     fk = MCGdiff(diffusion, y, flat_mask, timesteps)
     smc = particles.SMC(
         fk=fk,
@@ -269,7 +381,7 @@ def run_with_checkpoints(diffusion, image, mask, N, seed, resampling, path, ever
     diagnostics = SMCDiagnostics(N)
     elapsed = 0.0
     settings = {
-        **CONFIG,
+        **config,
         "N": N,
         "seed": seed,
         "resampling": resampling,
@@ -293,7 +405,7 @@ def run_with_checkpoints(diffusion, image, mask, N, seed, resampling, path, ever
     for _ in smc:
         k = smc.t - 1  # step just completed
         diagnostics.update(smc=smc, k=k, diffusion_t=timesteps[k])
-        if k and k % every == 0 and k < CONFIG["n_steps"]:
+        if k and k % every == 0 and k < config["n_steps"]:
             total = elapsed + perf_counter() - start
             save_checkpoint(path, settings, smc, diagnostics, total)
             print(f"     checkpoint at step {k}", flush=True)
@@ -308,7 +420,7 @@ def run_with_checkpoints(diffusion, image, mask, N, seed, resampling, path, ever
     }
 
 
-def summarize(result, hidden, truth, N, seed, resampling):
+def summarize(result, hidden, truth, N, seed, resampling, config=CONFIG):
     """
     Compute the scalar measures of one run.
 
@@ -326,6 +438,8 @@ def summarize(result, hidden, truth, N, seed, resampling):
         Random seed of the run.
     resampling : str
         Resampling scheme of the run, used as grouping key.
+    config : dict, optional
+        Image, mask and diffusion settings of the run (default ``CONFIG``).
 
     Returns
     -------
@@ -349,7 +463,7 @@ def summarize(result, hidden, truth, N, seed, resampling):
     transitions = df.iloc[1:]  # step 0 is the initialisation
 
     return {
-        **CONFIG,
+        **config,
         "N": N,
         "seed": seed,
         "resampling": resampling,
@@ -400,7 +514,8 @@ def parse_args():
     Returns
     -------
     argparse.Namespace
-        ``smoke`` (bool) and ``out_dir`` (pathlib.Path or None).
+        ``smoke`` (bool), ``images`` (bool), ``n_seeds`` (int),
+        ``batch_size`` (int or None) and ``out_dir`` (pathlib.Path or None).
     """
     parser = argparse.ArgumentParser(
         description="Experiment D: compare the resampling schemes of MCGdiff."
@@ -409,94 +524,139 @@ def parse_args():
         "--smoke",
         action="store_true",
         help=f"quick check: N={SMOKE_N}, {SMOKE_N_STEPS} steps, one seed, "
-        "all four schemes",
+        f"all four schemes ({SMOKE_N_IMAGES} images with --images)",
+    )
+    parser.add_argument(
+        "--images",
+        action="store_true",
+        help="run on the 20 images shared by the group instead of image 6",
+    )
+    parser.add_argument(
+        "--n-seeds",
+        type=int,
+        default=IMAGES_N_SEEDS,
+        help=f"seeds per image with --images (default {IMAGES_N_SEEDS}); "
+        "seeds 0, 1, ... are run in this order",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=None,
+        help=f"particles per network call (default {BATCH_SIZE}, "
+        f"{IMAGES_BATCH_SIZE} with --images)",
     )
     parser.add_argument(
         "--out-dir",
         type=Path,
         default=None,
-        help="results folder (default: Google Drive on Colab, "
-        "src/results/resampling_study otherwise; '_smoke' is appended "
-        "with --smoke)",
+        help="results folder (default: Google Drive on Colab, /kaggle/working "
+        "on Kaggle, src/results otherwise; '_smoke' is appended with --smoke)",
     )
     return parser.parse_args()
 
 
 def main():
-    """Run every (seed, scheme) pair that is not finished yet."""
+    """Run every (seed, image, scheme) triple that is not finished yet."""
     args = parse_args()
 
-    out_dir = args.out_dir or default_results_dir()
-    n_particles, seeds = N, SEEDS
+    out_dir = args.out_dir or default_results_dir(images=args.images)
+    n_particles = N
+    if args.images:
+        seeds, batch_size = list(range(args.n_seeds)), IMAGES_BATCH_SIZE
+        images = load_shared_images(SHARED_IMAGES, SRC / "data")
+    else:
+        seeds, batch_size = SEEDS, BATCH_SIZE
+        image, _ = load_cifar10_test_image(
+            index=CONFIG["image_index"], data_dir=SRC / "data"
+        )
+        images = [(CONFIG["image_index"], None, image)]
+    batch_size = args.batch_size or batch_size
     if args.smoke:
         CONFIG["n_steps"] = SMOKE_N_STEPS
         n_particles, seeds = SMOKE_N, SMOKE_SEEDS
+        images = images[:SMOKE_N_IMAGES]
         if args.out_dir is None:
             out_dir = smoke_dir(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     print("Results:", out_dir.resolve(), flush=True)
 
-    image, _ = load_cifar10_test_image(
-        index=CONFIG["image_index"], data_dir=SRC / "data"
-    )
+    # The same hidden square for every image.
     mask = square_observed_mask(
-        image_shape=image.shape,
+        image_shape=images[0][2].shape,
         size=CONFIG["mask_size"],
         position=CONFIG["mask_position"],
     )
     hidden = ~mask.reshape(-1)
-    truth = image.reshape(-1)[hidden]
 
     diffusion = Diffusion(
-        eta=CONFIG["eta"], final_std=CONFIG["final_std"], batch_size=BATCH_SIZE
+        eta=CONFIG["eta"], final_std=CONFIG["final_std"], batch_size=batch_size
     )
-    print("Device:", diffusion.device, flush=True)
+    print(
+        "Device:",
+        diffusion.device,
+        "| particles per network call:",
+        batch_size,
+        flush=True,
+    )
 
-    expected = {**CONFIG, "N": n_particles, "ESSrmin": ESSRMIN}
     for seed in seeds:
-        for resampling in RESAMPLING_METHODS:
-            stem = run_stem(out_dir, resampling, seed)
-            summary_path = stem.with_suffix(".json")
-            # The JSON is written last, so it marks a complete run.
-            if summary_path.exists():
-                check_saved_settings(summary_path, expected)
-                print(f"Skip {resampling} seed={seed} (already saved)", flush=True)
-                continue
+        for index, _, image in images:
+            config = {**CONFIG, "image_index": index}
+            truth = image.reshape(-1)[hidden]
+            expected = {**config, "N": n_particles, "ESSrmin": ESSRMIN}
+            for resampling in RESAMPLING_METHODS:
+                name = f"{resampling} seed={seed}"
+                if args.images:
+                    name += f" image={index}"
+                stem = run_stem(
+                    out_dir, resampling, seed, index if args.images else None
+                )
+                summary_path = stem.with_suffix(".json")
+                # The JSON is written last, so it marks a complete run.
+                if summary_path.exists():
+                    check_saved_settings(summary_path, expected)
+                    print(f"Skip {name} (already saved)", flush=True)
+                    continue
 
-            print(f"Run  {resampling} seed={seed} ...", flush=True)
-            checkpoint = stem.with_suffix(".ckpt")
-            result = run_with_checkpoints(
-                diffusion,
-                image,
-                mask,
-                n_particles,
-                seed,
-                resampling,
-                checkpoint,
-                CHECKPOINT_EVERY,
-            )
+                print(f"Run  {name} ...", flush=True)
+                checkpoint = stem.with_suffix(".ckpt")
+                result = run_with_checkpoints(
+                    diffusion,
+                    image,
+                    mask,
+                    n_particles,
+                    seed,
+                    resampling,
+                    checkpoint,
+                    CHECKPOINT_EVERY,
+                    config,
+                )
 
-            np.savez_compressed(
-                stem.with_suffix(".npz"),
-                particles=result["particles"],
-                weights=result["weights"],
-                timesteps=result["timesteps"],
-                image=image,
-                mask=mask,
-            )
-            result["diagnostics"].to_csv(stem.with_suffix(".csv"), index=False)
-            summary = summarize(result, hidden, truth, n_particles, seed, resampling)
-            summary_path.write_text(json.dumps(summary, indent=2))
-            checkpoint.unlink(missing_ok=True)
+                np.savez_compressed(
+                    stem.with_suffix(".npz"),
+                    particles=result["particles"],
+                    weights=result["weights"],
+                    timesteps=result["timesteps"],
+                    image=image,
+                    mask=mask,
+                )
+                result["diagnostics"].to_csv(stem.with_suffix(".csv"), index=False)
+                summary = summarize(
+                    result, hidden, truth, n_particles, seed, resampling, config
+                )
+                summary["batch_size"] = batch_size
+                summary_path.write_text(json.dumps(summary, indent=2))
+                checkpoint.unlink(missing_ok=True)
 
-            print(
-                f"     saved in {summary['elapsed_s'] / 60:.1f} min, "
-                f"resampled {summary['n_resampled']}/{summary['n_transitions']} "
-                f"transitions, logLt = {summary['log_norm_const']:.2f}",
-                flush=True,
-            )
-            if summary["n_resampled"] != summary["n_transitions"]:
-                print("     WARNING: resampling was not forced at every step.")
+                print(
+                    f"     saved in {summary['elapsed_s'] / 60:.1f} min, "
+                    f"resampled {summary['n_resampled']}/"
+                    f"{summary['n_transitions']} transitions, "
+                    f"logLt = {summary['log_norm_const']:.2f}",
+                    flush=True,
+                )
+                if summary["n_resampled"] != summary["n_transitions"]:
+                    print("     WARNING: resampling was not forced at every step.")
 
 
 if __name__ == "__main__":
