@@ -1,12 +1,14 @@
 """
 Study of the number of particles N: run MCGdiff from N=128 down to 8.
 
-Resampling happens at every transition (``ESSrmin = 1.0``), as in Algorithm 1
-of the paper and in Experiment D, so all values of N resample at the same steps.
+Resampling is adaptive, as in the first study: ``particles`` resamples when the
+auxiliary ESS falls below N * ESSrmin, with its default ESSrmin = 0.5.
 
 Two studies
 -----------
-- Default: CIFAR-10 test image 6 only.
+- Default: CIFAR-10 test image 6 only, saved exactly as the first study
+  (folder ``particle_study``, files ``N0128_seed00``), so its finished runs
+  are recognised and skipped.
 - ``--images``: images from the selection shared by the group (two per class,
   ``studies/shared/cifar10_test_20_seed42.json``). By default the first image
   of each class (10 images); ``--per-class 2`` uses all 20. Each image is
@@ -60,7 +62,7 @@ CONFIG = {
     "eta": 1.0,
     "final_std": 0.01,
     "resampling": "systematic",
-    "ESSrmin": 1.0,  # resample at every transition
+    "ESSrmin": 0.5,  # adaptive resampling (default of particles)
 }
 DEFAULT_IMAGE = 6
 N_VALUES = [128, 64, 32, 16, 8]
@@ -170,13 +172,11 @@ def summarize(result, hidden, truth, settings, class_name):
     collapsed = df.loc[df["unique_lineages"] == 1, "step"]
     transitions = df.iloc[1:]
     n_resampled = int(transitions["resampled"].sum())
-    if n_resampled != len(transitions):
-        raise SystemExit("Resampling was not done at every transition.")
 
     return {
         **settings,
         "class_name": class_name,
-        "resampling_rule": "every transition (ESSrmin = 1)",
+        "resampling_rule": "aux ESS < N * ESSrmin",
         "elapsed_s": float(result["elapsed"]),
         "log_norm_const": float(result["smc"].logLt),
         "mse_hidden": float(np.mean((mean - truth) ** 2)),
@@ -214,7 +214,7 @@ def main():
     else:
         image, label = load_cifar10_test_image(index=DEFAULT_IMAGE, data_dir=data_dir)
         images = [(DEFAULT_IMAGE, CLASS_NAMES[label], image)]
-        default_dir = "particle_study_forced"
+        default_dir = "particle_study"
 
     n_values, seeds = N_VALUES, SEEDS
     if args.smoke:
@@ -242,7 +242,8 @@ def main():
             truth = image.reshape(-1)[hidden]
             for N in n_values:
                 settings = {**CONFIG, "image_index": index, "N": N, "seed": seed}
-                stem = out_dir / f"img{index:04d}_N{N:04d}_seed{seed:02d}"
+                prefix = f"img{index:04d}_" if args.images else ""  # image 6: first-study names
+                stem = out_dir / f"{prefix}N{N:04d}_seed{seed:02d}"
                 summary_path = stem.with_suffix(".json")
                 label = f"image={index} ({class_name}) N={N} seed={seed}"
                 # The JSON is written last, so it marks a complete run.
