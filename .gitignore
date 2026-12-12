@@ -9,3 +9,8 @@ __pycache__/
 
 # Jupyter
 .ipynb_checkpoints/
+
+# Study outputs
+results/gm_study*/
+src/results/gm_study*/
+*.ckpt
