@@ -10,5 +10,5 @@ __pycache__/
 # Jupyter
 .ipynb_checkpoints/
 # Study outputs
-src/results/smoke/
+src/results/smoke*/
 *.ckpt
