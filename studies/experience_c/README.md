@@ -1,223 +1,114 @@
-# Experiment C — Mask geometry
+# Experiment C — Resampling schemes
 
-This experiment investigates the influence of mask geometry on reconstruction accuracy, particle diversity and SMC degeneracy in noiseless image inpainting.
+`resampling_methods.py` runs the study; `analysis.ipynb` (image 6) and
+`analysis_images.ipynb` (shared images) launch it and analyse the completed runs.
 
-Two complementary studies are conducted:
+## Question
 
-- **Mask position:** varying the spatial position of a fixed-size square mask.
-- **Mask size:** varying the size of a central square mask.
+The four resampling schemes of `particles` (multinomial, residual, stratified,
+systematic) are unbiased (E[O^n] = N W^n) and differ only in the noise they add when
+they select ancestors. Theory predicts multinomial ≫ residual ≳ stratified ≈ systematic
+(Gerber, Chopin and Whiteley, 2019). The experiment measures this noise inside MCGdiff,
+everything else being equal.
 
-Both studies use the same shared CIFAR-10 image selection and are maintained independently.
+## Protocol
 
-## 1. Mask position
+- **Resampling forced at every step** (`ESSrmin = 1.0`, instead of the shared threshold
+  0.5), so that the four schemes resample at the same steps. MCGdiff is a fully adapted
+  auxiliary particle filter: after each resampling the weights are uniform and the
+  standard ESS equals N for every scheme, so it cannot compare them. Every run records
+  `n_resampled == n_transitions` as a check.
+- **Measures:** distinct ancestors kept by each resampling step (`mean_unique_parents`),
+  the direct trace of the scheme; standard deviation of `smc.logLt` across independent
+  runs; auxiliary ESS, surviving lineages, `mse_hidden` and run time.
+- **Shared settings:** N = 64, 100 diffusion transitions, eta = 1, final_std = 0.01,
+  8×8 square mask in the **top-left corner** (as in experiment B; experiment D uses
+  central masks).
+- **Model:** `google/ddpm-cifar10-32`. The revision found in the caches used is
+  `267b167dc01f0e4e61923ea244e8b988f84deb80`, the one pinned by experiment D. Summaries
+  written by the current version record it (`model_revision`); the 320 existing runs
+  predate this field.
 
-`mask_positions.py` runs the position study; `analysis.ipynb` reads completed runs.
+Two studies:
 
-### Protocol
+| Study | Images | Seeds | Runs | Default local output |
+|---|---|---|---|---|
+| Image 6 (default) | CIFAR-10 test image 6 | 0–29 | 120 | `results/experiment_c/` |
+| Shared images (`--images`) | first image of each class in `studies/shared/cifar10_test_20_seed42.json` (885, 4378, 837, 916, 7132, 5222, 4650, 1878, 6602, 5335) | 0–4 | 200 | `results/experiment_c_images/` |
 
-- CIFAR-10 test selection: `studies/shared/cifar10_test_20_seed42.json`, two images per class, drawn once with selection seed 42. The runner checks image labels against the shared manifest.
-- Nine spatial positions: `top_left`, `top`, `top_right`, `left`, `center`, `right`, `bottom_left`, `bottom`, `bottom_right`.
-- Fixed square mask size: 8 × 8 pixels.
-- Five simulation seeds: 0–4; 20 images × 9 positions × 5 seeds = 900 runs.
-- 32 particles, 100 diffusion transitions, eta=1, final_std=0.01.
-- Systematic resampling.
-- Model: `google/ddpm-cifar10-32`.
-- UNet batch size: 8.
-- Existing experiment: 900 completed runs on Onyxia using an NVIDIA A2 GPU, with no failed runs.
+The 10 images were fixed by this rule before any run (`--per-class 2` uses all 20).
+Each image is checked against the SHA-256 hash stored in the shared selection. Seeds
+are the outer loop, so a study stopped early stays balanced across schemes and images;
+the same seed gives the same initial particles to every scheme (paired comparisons).
 
-The number of missing coordinates remains constant across positions (192 RGB values), allowing the spatial influence of the mask to be studied independently of the observation dimension.
-
-### Installation and execution
-
-From the repository root:
-
-```bash
-uv sync
-```
-
-Run the pilot experiment:
-
-```bash
-uv run python -u studies/experience_c/mask_positions.py --pilot --workers 1 --threads 2
-```
-
-The pilot uses two images, two seeds and three positions, resulting in 12 runs.
-
-Run the full experiment:
-
-```bash
-uv run python -u studies/experience_c/mask_positions.py --workers 1 --threads 2
-```
-
-For background execution on Onyxia:
-
-```bash
-nohup uv run python -u studies/experience_c/mask_positions.py --workers 1 --threads 2 > experiment_c.log 2>&1 &
-```
-
-Defaults use the shared manifest and write full-study results under `results/experiment_c/`. The pilot uses `results/experiment_c_pilot/`.
-
-The runner uses multiprocessing with the `spawn` start method. One worker is recommended when using a single GPU. The current runner explicitly initializes the diffusion model on CUDA.
-
-Repeat the same command after interruption. Completed runs are skipped; unfinished runs restart from initialization. The saved experimental configuration must match the current configuration.
-
-### Output files (not committed)
-
-Root files: `config.json`, `summary.csv`.
-
-Each `image_XXXX_seed_R_position/` directory contains:
-
-- `diagnostics.csv`: iteration-level SMC diagnostics;
-- `particles.npz`: final particles, weights, original image and observation mask;
-- `metrics.csv`: scalar reconstruction and SMC metrics.
-
-The `metrics.csv` file acts as the completion marker and is written only after the other result files.
-
-The summary is refreshed when the requested run loop finishes. Individual run files are saved incrementally.
-
-### Analysis of the completed experiment
-
-Keep raw results outside Git. To archive the completed experiment:
-
-```bash
-tar -czf experiment_c_results.tar.gz results/experiment_c/
-```
-
-The archive must be obtained separately from the study author; it is not included in this repository.
-
-Extract the archive from the repository root, preserving the original directory structure.
-
-Open `studies/experience_c/analysis.ipynb` using the project Python environment and set:
-
-```python
-PILOT = False
-```
-
-The notebook reads completed runs and performs no additional simulations. No GPU is required for analysis.
-
-Reconstruction metrics are computed on missing coordinates only. The runner saves metrics in the original model scale [-1,1]. During analysis, squared-error and variance metrics are divided by four, corresponding to a linear conversion of pixel values to [0,1] without clipping.
-
-The main reconstruction metrics are:
-
-- `posterior_mean_mse`: mean squared error between the weighted posterior mean reconstruction and the original image;
-- `mean_mse`: weighted average of individual particle reconstruction errors;
-- `best_mse`: minimum reconstruction error among the final particles;
-- `diversity`: mean weighted posterior variance over missing coordinates.
-
-The analysis also includes standard ESS, auxiliary ESS, maximum auxiliary weight, resampling frequency and genealogical diversity.
-
-Position comparisons are performed using paired differences against the central position. Simulation seeds are averaged within each image, and images are resampled with replacement within each CIFAR-10 class.
-
-The stratified bootstrap preserves the original class balance and the dependence between mask positions for each image. Pointwise 95% percentile confidence intervals are computed using 5,000 bootstrap replicates.
-
-These intervals are exploratory, given the limited number of images per class, and are not adjusted for multiple comparisons.
-
-### Main findings
-
-Central masks produce the highest average posterior mean MSE.
-
-| Position | Posterior mean MSE |
-|---|---:|
-| Top left | 0.0227 |
-| Top | 0.0178 |
-| Top right | 0.0292 |
-| Left | 0.0280 |
-| Center | 0.0387 |
-| Right | 0.0293 |
-| Bottom left | 0.0225 |
-| Bottom | 0.0144 |
-| Bottom right | 0.0212 |
-
-Paired comparisons against the central position:
-
-| Position | Mean MSE difference | 95% stratified bootstrap CI |
-|---|---:|---|
-| Top left | -0.016040 | [-0.026413, -0.006269] |
-| Top | -0.020883 | [-0.027643, -0.014181] |
-| Top right | -0.009520 | [-0.016561, -0.002473] |
-| Left | -0.010680 | [-0.020803, -0.001119] |
-| Right | -0.009400 | [-0.016326, -0.002379] |
-| Bottom left | -0.016222 | [-0.022404, -0.010136] |
-| Bottom | -0.024277 | [-0.032251, -0.016702] |
-| Bottom right | -0.017535 | [-0.025726, -0.009667] |
-
-- All eight peripheral positions have pointwise 95% confidence intervals excluding zero, suggesting lower reconstruction errors compared with the central position.
-- Bottom masks achieve approximately 63% lower mean reconstruction error than central masks.
-- Mean normalized auxiliary ESS remains between approximately 14.2% and 14.6% across positions.
-- All 900 runs end with one surviving initial lineage, despite retaining 32 final particles.
-
-These results suggest that mask position affects reconstruction accuracy more strongly than particle degeneracy.
-
-Central regions may contain more complex object features, whereas peripheral regions may contain simpler backgrounds. This is a plausible explanation rather than a directly established result.
-
-Genealogical collapse alone does not establish that the final posterior approximation is incorrect. Similarly, low reconstruction error does not guarantee accurate posterior uncertainty estimation.
-
-## 2. Central mask size
-
-`mask_sizes.py` runs the size study; `analysis_sizes.ipynb` reads completed runs.
-
-The position study is maintained separately in `mask_positions.py`. No changes to its runner or notebook are required by the size study.
-
-### Protocol
-
-- CIFAR-10 test selection: `studies/shared/cifar10_test_20_seed42.json`, two images per class, drawn once with selection seed 42. The runner checks image hashes.
-- Central square sides: 4, 8, 12, 16, 24 pixels; reference side: 8.
-- Five simulation seeds: 0–4; 20 images × 5 sizes × 5 seeds = 500 runs.
-- 64 particles, 100 diffusion transitions, eta=1, final_std=0.01.
-- Systematic resampling, auxiliary ESS threshold 0.5.
-- Model: `google/ddpm-cifar10-32`, revision `267b167dc01f0e4e61923ea244e8b988f84deb80`.
-- Existing experiment: 83 completed runs on Colab (UNet batch 8), followed by 417 on Onyxia (batch 32). Batch size controls network evaluation, not N.
-
-### Installation and execution
+## Installation and execution
 
 From the repository root:
 
 ```bash
 uv sync --frozen --extra notebooks --python 3.11
-uv run --frozen --extra notebooks python studies/experience_c/mask_sizes.py pilot
-uv run --frozen --extra notebooks python studies/experience_c/mask_sizes.py run --batch-size 32
+uv run --frozen --extra notebooks python studies/experience_c/resampling_methods.py --smoke
+uv run --frozen --extra notebooks python studies/experience_c/resampling_methods.py
+uv run --frozen --extra notebooks python studies/experience_c/resampling_methods.py --images
 ```
 
-Defaults use the shared manifest and write new full-study results under `results/experiment_c_sizes/`; the pilot uses a separate directory. Override `--data-dir`, `--output`, `--device`, or `--batch-size` as needed. Do not select a new image panel based on reconstruction quality. The existing shared manifest must remain unchanged.
+`--smoke` checks the whole pipeline in a few minutes (N = 16, 10 steps, one seed) in a
+separate `_smoke` folder. Other options: `--out-dir`, `--n-seeds`, `--per-class`,
+`--batch-size` (particles per network call: 8 by default for image 6, 64 for the shared
+images; it changes speed, not the settings). Repeat the same command after an
+interruption: finished runs are skipped, and a run in progress resumes from its last
+checkpoint (every 25 transitions, with the NumPy and PyTorch random states). A finished
+run found with other settings stops the script instead of being mixed in.
 
-Repeat the same command after interruption. Completed runs are skipped; unfinished runs resume every 25 transitions, with RNG and SMC state restored. The saved configuration, source hashes and environment must match exactly. Use one runner per output directory. CPU tests do not certify GPU bitwise replay.
+The notebooks also run on Google Colab and Kaggle (links and instructions at the top of
+each). On Colab, results are written to `MyDrive/mcgdiff/results/resampling_study` and
+`.../resampling_images`, and CIFAR-10 and the model are cached on Drive. On Kaggle
+("Save & Run All"), results are written to `/kaggle/working/results/resampling_images`
+and zipped into `resampling_images.zip`. To analyse saved results without computing,
+set `RUN_STUDY = False`.
 
-The relocated runner has a new source hash. It intentionally refuses to resume old partial checkpoints whose configuration contains the previous runner hash. Do not edit saved configuration files or completion signatures to bypass this check. Existing completed runs remain readable by the analysis notebook.
+## Output files (not committed)
 
-### Output files (not committed)
+One set of files per run, named `<scheme>_seedSS` (image 6) or
+`imgIIII_<scheme>_seedSS` (shared images):
 
-Root files: `config.json`, `images.json`, `requested_seeds.json`, `summary.csv`.
+- `.json`: settings, scalar measures and environment (git commit, model revision,
+  library versions, GPU, batch size); written last, it marks a finished run;
+- `.csv`: SMC diagnostics at each diffusion step (auxiliary ESS, maximum auxiliary
+  weight, resampling, distinct ancestors, surviving lineages);
+- `.npz`: final particles, weights, timesteps, original image and mask;
+- `.ckpt`: restart state while a run is in progress (deleted when it ends).
 
-The summary is refreshed when the requested run loop finishes; per-run files are saved incrementally.
+## Reproducibility and cost
 
-Each `runs/image_XXXX/mask_SS/seed_RRR/` contains:
+NumPy and PyTorch seeds are fixed for every run and cuDNN runs in deterministic mode:
+on the same hardware and software, a rerun gives the same `logLt` to the last digit
+(checked). Another GPU or library version can change the last digits, not the
+statistics.
 
-- `config.json`: run identity and signature;
-- `diagnostics.csv`: iteration-level SMC diagnostics;
-- `final_particles.npz`: particles, weights, original image and observation mask;
-- `metrics.json`: scalar reconstruction and SMC metrics;
-- `checkpoint.pkl`: restart state, excluding network weights;
-- `DONE`: completion signature, written after the result files.
+| Study | Platform | Batch | Time per run |
+|---|---|---|---|
+| Image 6, 120 runs | Google Colab, T4 | 8 | about 92 s of computation (about 1.8 min with the saves to Drive) |
+| Shared images, 200 runs | Kaggle, T4, PyTorch 2.11 | 64 | about 49 s |
 
-These existing names are retained for compatibility with the 500 saved runs. Unlike the position runner, the size runner uses `DONE` as its completion marker.
+## Analysis
 
-Only load checkpoints created by your own study. An optional S3 mirror is available through `--s3-uri` and `--s3-endpoint` (requires boto3); `--restore` requires an empty output directory. Local operation does not require S3.
+`analysis.ipynb` and `analysis_images.ipynb` read the saved summaries and diagnostics
+and run no simulation when `RUN_STUDY = False`. They show the forcing check, degeneracy
+over diffusion time, the standard deviation of logLt with bootstrap intervals, distinct
+ancestors, reconstruction quality and reconstruction grids. The cell "Statistical
+tests" of `analysis.ipynb` recomputes every p-value quoted for image 6: ANOVA and
+Brown–Forsythe on logLt, pairwise F and Brown–Forsythe tests in the direction predicted
+by theory, Kruskal–Wallis and paired Wilcoxon tests on the distinct ancestors, and the
+power analysis that motivated 30 seeds. For the shared images, logLt variances are
+computed within each image and pooled (40 degrees of freedom per scheme), with Friedman
+tests using images as blocks.
 
-### Analysis of the completed experiment
+## References
 
-Keep raw results outside Git. The archive `MCGDiff_results_500.tar.gz`, if created with the supplied backup command, contains `colab_backup/mask-full` and `mask-full-onyxia`. Extract both under `results/experiment_c_sizes/`, preserving their original configurations and signatures. The archive must be obtained separately from the study author; it is not included in this repository.
-
-Set the notebook's `ROOTS` to:
-
-```python
-ROOTS = {
-    'Colab': RESULTS / 'colab_backup' / 'mask-full',
-    'Onyxia': RESULTS / 'mask-full-onyxia',
-}
-```
-
-For a new study contained in one directory, use `ROOTS = {'study': RESULTS}`.
-
-The notebook checks complete coverage and rejects duplicate completed runs. It performs no simulations and needs no GPU. Tables and PNG/PDF figures are exported under `results/experiment_c_sizes/analysis/`.
-
-Metrics use a linear conversion to [0,1] without clipping. MSE is measured on missing coordinates and on the fixed central 4×4 core. PSNR is computed per run with peak value 1, then averaged. Image means receive equal weight. Pointwise 95% bootstrap intervals resample images within class, retaining all seeds and sizes together. The notebook includes descriptive methods and
+- G. Cardoso, Y. Janati El Idrissi, S. Le Corff, E. Moulines (2023). *Monte Carlo guided
+  Diffusion for Bayesian linear inverse problems*. arXiv:2308.07983.
+- M. Gerber, N. Chopin, N. Whiteley (2019). *Negative association, ordering and
+  convergence of resampling methods*. The Annals of Statistics, 47(4), 2236–2260.
+- N. Chopin, O. Papaspiliopoulos (2020). *An Introduction to Sequential Monte Carlo*.
+  Springer, chapter 9.

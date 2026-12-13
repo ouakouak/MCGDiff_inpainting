@@ -286,7 +286,7 @@ def main():
         p = sub.add_parser(mode)
         p.add_argument('--manifest', default=str(DEFAULT_MANIFEST))
         p.add_argument('--data-dir', default=str(ROOT / 'src/data'))
-        p.add_argument('--output', default=str(ROOT / 'results' / ('experiment_c_sizes_pilot' if mode == 'pilot' else 'experiment_c_sizes')))
+        p.add_argument('--output', default=str(ROOT / 'results' / ('experiment_d_sizes_pilot' if mode == 'pilot' else 'experiment_d_sizes')))
         p.add_argument('--seeds', type=int, nargs='+', default=[0] if mode == 'pilot' else [0, 1, 2, 3, 4])
         p.add_argument('--sizes', type=int, nargs='+', default=[4, 8, 12, 16, 24])
         p.add_argument('--pilot-images', type=int, default=2)

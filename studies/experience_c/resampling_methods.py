@@ -1,5 +1,5 @@
 """
-Experiment D: compare the resampling schemes of ``particles`` inside MCGdiff.
+Experiment C: compare the resampling schemes of ``particles`` inside MCGdiff.
 
 The four schemes offered by ``particles`` (multinomial, residual, stratified,
 systematic) are run on the same noiseless inpainting task, with a fixed number
@@ -58,12 +58,12 @@ when the results live on Drive.
 
 Usage (from the root of the repository)::
 
-    python studies/experience_d/resampling_methods.py --smoke    # quick check
-    python studies/experience_d/resampling_methods.py            # image 6
-    python studies/experience_d/resampling_methods.py --images   # 10 images
-    python studies/experience_d/resampling_methods.py --out-dir /some/folder
+    python studies/experience_c/resampling_methods.py --smoke    # quick check
+    python studies/experience_c/resampling_methods.py            # image 6
+    python studies/experience_c/resampling_methods.py --images   # 10 images
+    python studies/experience_c/resampling_methods.py --out-dir /some/folder
 
-Results go to ``results/experiment_d`` and ``results/experiment_d_images``
+Results go to ``results/experiment_c`` and ``results/experiment_c_images``
 (ignored by Git), or to Google Drive on Colab and ``/kaggle/working`` on
 Kaggle; see ``default_results_dir``.
 
@@ -94,7 +94,7 @@ from mcgdiff_inpainting.images import (
 )
 from mcgdiff_inpainting.mcgdiff import MCGdiff
 
-# Root of the repository: studies/experience_d/ is two levels below it.
+# Root of the repository: studies/experience_c/ is two levels below it.
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "src" / "data"  # CIFAR-10 archive, shared with the other studies
 
@@ -144,10 +144,10 @@ SMOKE_N_IMAGES = 2
 # output folder on Kaggle (kept by "Save & Run All"), the repository otherwise.
 DRIVE_ROOT = Path("/content/drive/MyDrive")
 KAGGLE_ROOT = Path("/kaggle/working")
-# Folder names. Local runs follow the group convention (results/experiment_d...).
+# Folder names. Local runs follow the group convention (results/experiment_c...).
 # On Drive and Kaggle the names used by the runs already made are kept, so
 # those results stay readable without moving anything.
-LOCAL_NAMES = {False: "experiment_d", True: "experiment_d_images"}
+LOCAL_NAMES = {False: "experiment_c", True: "experiment_c_images"}
 REMOTE_NAMES = {False: "resampling_study", True: "resampling_images"}
 MODEL_ID = "google/ddpm-cifar10-32"
 
@@ -193,7 +193,7 @@ def default_results_dir(images=False):
         ``MyDrive/mcgdiff/results/<remote>`` on Colab,
         ``/kaggle/working/results/<remote>`` on Kaggle, where ``<remote>`` is
         ``resampling_study`` or ``resampling_images``, and
-        ``results/experiment_d`` or ``results/experiment_d_images`` at the
+        ``results/experiment_c`` or ``results/experiment_c_images`` at the
         root of the repository elsewhere.
 
     Raises
@@ -612,7 +612,7 @@ def parse_args():
         ``batch_size`` (int or None) and ``out_dir`` (pathlib.Path or None).
     """
     parser = argparse.ArgumentParser(
-        description="Experiment D: compare the resampling schemes of MCGdiff."
+        description="Experiment C: compare the resampling schemes of MCGdiff."
     )
     parser.add_argument(
         "--smoke",
@@ -651,7 +651,7 @@ def parse_args():
         type=Path,
         default=None,
         help="results folder (default: Google Drive on Colab, /kaggle/working "
-        "on Kaggle, results/experiment_d otherwise; '_smoke' is appended with "
+        "on Kaggle, results/experiment_c otherwise; '_smoke' is appended with "
         "--smoke)",
     )
     return parser.parse_args()

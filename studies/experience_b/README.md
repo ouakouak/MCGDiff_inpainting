@@ -1,4 +1,4 @@
-# Experiment A — Number of particles
+# Experiment B — Number of particles
 
 `particle_count.py` runs the study; `analysis.ipynb` reads the completed runs and
 performs no simulation.
@@ -18,7 +18,7 @@ variability of the SMC estimates across independent runs, and the computational 
   `--per-class 2` uses all 20 images and reuses the runs already done for the first 10.
 - **Seeds:** 0–4. Seeds form the outer loop, then images, then N, so a study stopped
   early stays balanced.
-- **Shared settings:** 8×8 square mask in the **top-left corner** (as in experiment D),
+- **Shared settings:** 8×8 square mask in the **top-left corner** (as in experiment C),
   100 diffusion transitions, eta = 1, final_std = 0.01, systematic resampling when the
   auxiliary ESS falls below N/2 (`ESSrmin = 0.5`, the shared threshold).
 - **Model:** `google/ddpm-cifar10-32`.
@@ -32,8 +32,8 @@ From the repository root:
 
 ```bash
 uv sync --frozen --extra notebooks --python 3.11
-uv run --frozen --extra notebooks python studies/experience_a/particle_count.py --smoke --images
-uv run --frozen --extra notebooks python studies/experience_a/particle_count.py --images
+uv run --frozen --extra notebooks python studies/experience_b/particle_count.py --smoke --images
+uv run --frozen --extra notebooks python studies/experience_b/particle_count.py --images
 ```
 
 - `--smoke`: N = 4, 10 steps, seed 0 (2 images with `--images`), written to a separate
@@ -50,8 +50,8 @@ instead of being mixed in.
 
 ## Output files (not committed)
 
-Results go to `results/experiment_a/particle_study/` (image 6) or
-`results/experiment_a/particle_images/` (shared images). One set of files per run,
+Results go to `results/experiment_b/particle_study/` (image 6) or
+`results/experiment_b/particle_images/` (shared images). One set of files per run,
 named `N0128_seed00` (image 6) or `img0885_N0128_seed00` (shared images):
 
 - `.json`: settings and scalar measures; written last, it marks a finished run;
