@@ -9,3 +9,10 @@ __pycache__/
 
 # Jupyter
 .ipynb_checkpoints/
+
+# Local experiment artifacts
+/results/
+*.tar.gz
+*.zip
+*.log
+.pytest_cache/
