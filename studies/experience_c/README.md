@@ -104,13 +104,3 @@ uv run --frozen --extra notebooks python -m nbconvert --to notebook --execute \
   --ExecutePreprocessor.kernel_name=mcgdiff-study \
   --ExecutePreprocessor.timeout=1200
 ```
-
-### Tests
-
-```bash
-uv run --frozen --extra notebooks --group dev pytest tests/test_mask_study.py -q
-```
-
-The tests exercise the real MCGdiff with an analytic Gaussian adapter: restart
-identity, skip completed runs, configuration rejection, image checksum checking,
-error decomposition and retry after an interrupted mirror upload.
