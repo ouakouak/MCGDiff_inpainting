@@ -1,4 +1,4 @@
-"""Experiment C: compare square mask positions using CPU multiprocessing."""
+"""Experiment D: compare square mask positions using CPU multiprocessing."""
 import argparse
 import json
 import multiprocessing as mp
@@ -98,7 +98,7 @@ def main():
     args = parser.parse_args()
     if min(args.workers, args.threads) < 1:
         parser.error('workers and threads must be positive')
-    output = ROOT / 'results' / ('experiment_c_pilot' if args.pilot else 'experiment_c')
+    output = ROOT / 'results' / ('experiment_d_pilot' if args.pilot else 'experiment_d')
     output.mkdir(parents=True, exist_ok=True)
     entries = json.loads(MANIFEST.read_text(encoding='utf-8'))['images']
     if args.pilot:

@@ -55,27 +55,27 @@ MCGDiff_inpainting/
 │   │   └── cifar10_test_20_seed42.png
 │   │
 │   ├── experience_a/
+│   │   ├── gaussian_mixture.py
+│   │   ├── gaussian_mixture_study.py
+│   │   └── analysis.ipynb
+│   │
+│   ├── experience_b/
 │   │   ├── README.md
 │   │   ├── particle_count.py
 │   │   └── analysis.ipynb
 │   │
 │   ├── experience_c/
 │   │   ├── README.md
-│   │   ├── mask_positions.py
-│   │   ├── mask_sizes.py
-│   │   ├── analysis.ipynb
-│   │   └── analysis_sizes.ipynb
-│   │
-│   ├── experience_d/
-│   │   ├── README.md
 │   │   ├── resampling_methods.py
 │   │   ├── analysis.ipynb
 │   │   └── analysis_images.ipynb
 │   │
-│   └── experience_f/
-│       ├── gaussian_mixture.py
-│       ├── gaussian_mixture_study.py
-│       └── analysis.ipynb
+│   └── experience_d/
+│       ├── README.md
+│       ├── mask_positions.py
+│       ├── mask_sizes.py
+│       ├── analysis.ipynb
+│       └── analysis_sizes.ipynb
 │
 └── results/                         # Local outputs, ignored by Git
 ```
@@ -254,253 +254,24 @@ The panel contains 20 images, with two images per class.
 
 ![Shared CIFAR-10 image selection](studies/shared/cifar10_test_20_seed42.png)
 
-Experiments A and D use the first image of each class for their shared-image studies, while experiment C uses all 20 images.
+Experiments B and C use the first image of each class for their shared-image studies, while experiment D uses all 20 images.
 
 ### Overview
 
 | Experiment | Variable | Objective | Completed image runs |
 |---|---|---|---:|
-| A — Number of particles | N = 8, 16, 32, 64, 128 | Reconstruction quality, diversity and computational cost | 250 |
-| B — Particle degeneracy | SMC diagnostics | Weight concentration and genealogical collapse | Studied across experiments |
-| C — Mask position | Nine spatial positions | Influence of spatial location | 900 |
-| C — Mask size | Five central mask sizes | Influence of observation dimension | 500 |
-| D — Resampling schemes | Four resampling methods | Ancestor selection and estimator variability | 320 |
-| F — Gaussian mixture | State and observation dimensions | Comparison with an exact posterior | Synthetic study |
+| A — Gaussian mixture | State and observation dimensions | Comparison with an exact posterior | Synthetic study |
+| B — Number of particles | N = 8, 16, 32, 64, 128 | Reconstruction quality, diversity and computational cost | 250 |
+| C — Resampling schemes | Four resampling methods | Ancestor selection and estimator variability | 320 |
+| D — Mask position | Nine spatial positions | Influence of spatial location | 900 |
+| D — Mask size | Five central mask sizes | Influence of observation dimension | 500 |
+| Particle degeneracy | SMC diagnostics | Weight concentration and genealogical collapse | Studied across experiments |
 
 The completed CIFAR-10 studies comprise 1,970 runs.
 
-Particle degeneracy, initially identified as experiment B, is investigated throughout the experimental studies using the shared diagnostic tools.
+Particle degeneracy is investigated throughout the experimental studies using the shared diagnostic tools.
 
-## Experiment A — Number of particles
-
-### Objective
-
-Investigate how increasing the number of particles affects reconstruction accuracy, particle diversity, estimator variability and computational cost.
-
-### Protocol
-
-- Particle counts: 8, 16, 32, 64 and 128.
-- 10 shared CIFAR-10 images, one per class.
-- Five simulation seeds: 0–4.
-- Fixed 8×8 top-left square mask.
-- 100 diffusion transitions.
-- DDIM eta = 1.
-- Final standard deviation = 0.01.
-- Systematic resampling with auxiliary ESS threshold 0.5.
-- Total: 250 runs.
-
-### Analysis
-
-The study investigates:
-
-- Reconstruction MSE on missing coordinates.
-- Within-filter particle variance.
-- Reconstruction variability across independent seeds.
-- Variability of the SMC log normalising constant.
-- Genealogical collapse.
-- Computational cost.
-
-### Execution
-
-```bash
-uv run --frozen --extra notebooks python studies/experience_a/particle_count.py --smoke --images
-
-uv run --frozen --extra notebooks python studies/experience_a/particle_count.py --images
-```
-
-Results are stored under `results/experiment_a/`.
-
-For detailed instructions:
-
-- [Experiment A README](studies/experience_a/README.md)
-- [Analysis notebook](studies/experience_a/analysis.ipynb)
-
-## Experiment B — Particle degeneracy
-
-Particle degeneracy is studied across the experiments rather than through a separate runner.
-
-The main diagnostics are:
-
-- Standard and auxiliary effective sample size.
-- Maximum normalized auxiliary weight.
-- Resampling frequency.
-- Number of distinct immediate ancestors.
-- Number of surviving initial lineages.
-- Genealogical diversity.
-- Pixel-level particle diversity.
-
-The distinction between standard ESS and auxiliary ESS is particularly important in MCGdiff.
-
-Uniform weights after resampling do not imply that the particle population provides a diverse or accurate approximation of the posterior distribution.
-
-## Experiment C — Mask geometry
-
-### Objective
-
-Investigate the influence of the geometry of the missing region on reconstruction accuracy, posterior diversity and particle degeneracy.
-
-Two complementary studies are conducted.
-
-### C.1 — Mask position
-
-The size of the square mask is fixed, while its spatial position varies.
-
-Protocol:
-
-- 20 shared CIFAR-10 images.
-- Five simulation seeds: 0–4.
-- Nine spatial positions.
-- Fixed 8×8 square mask.
-- 32 particles.
-- 100 diffusion transitions.
-- DDIM eta = 1.
-- Final standard deviation = 0.01.
-- Systematic resampling.
-- Total: 900 runs.
-
-The nine positions are:
-
-| | Left | Center | Right |
-|---|---|---|---|
-| Top | `top_left` | `top` | `top_right` |
-| Middle | `left` | `center` | `right` |
-| Bottom | `bottom_left` | `bottom` | `bottom_right` |
-
-The number of missing coordinates remains constant across positions, allowing the spatial influence of the mask to be studied independently of the observation dimension.
-
-The analysis compares reconstruction errors, particle diversity, auxiliary ESS and genealogical diversity.
-
-Paired differences against the central position are evaluated using 5,000 class-stratified image-level bootstrap replicates, after averaging over simulation seeds.
-
-Central masks yield the highest average reconstruction error. All eight peripheral positions have pointwise 95% confidence intervals excluding zero, suggesting lower reconstruction errors compared with the central position.
-
-The intervals are exploratory given the limited number of images per class and are not adjusted for multiple comparisons.
-
-Execution:
-
-```bash
-uv run --extra notebooks python -u studies/experience_c/mask_positions.py --pilot --workers 1 --threads 2
-
-uv run --extra notebooks python -u studies/experience_c/mask_positions.py --workers 1 --threads 2
-```
-
-The position runner explicitly uses CUDA.
-
-Results are stored under `results/experiment_c/`.
-
-[Mask position analysis notebook](studies/experience_c/analysis.ipynb)
-
-### C.2 — Mask size
-
-The spatial position of the mask remains central, while its size varies.
-
-Protocol:
-
-- 20 shared CIFAR-10 images.
-- Five simulation seeds: 0–4.
-- Square mask sizes: 4, 8, 12, 16 and 24 pixels.
-- 64 particles.
-- 100 diffusion transitions.
-- DDIM eta = 1.
-- Final standard deviation = 0.01.
-- Systematic resampling with auxiliary ESS threshold 0.5.
-- Total: 500 runs.
-
-Increasing the mask size simultaneously increases the number of missing coordinates and decreases the number of observed coordinates.
-
-The analysis investigates reconstruction accuracy, particle diversity and the influence of observation dimension on particle degeneracy.
-
-Reconstruction errors are measured both on the entire missing region and on a fixed central 4×4 region to support comparisons across mask sizes.
-
-The analysis uses class-stratified image-level bootstrap confidence intervals.
-
-Execution:
-
-```bash
-uv run --frozen --extra notebooks python studies/experience_c/mask_sizes.py pilot
-
-uv run --frozen --extra notebooks python studies/experience_c/mask_sizes.py run --batch-size 32
-```
-
-Results are stored under `results/experiment_c_sizes/`.
-
-[Mask size analysis notebook](studies/experience_c/analysis_sizes.ipynb)
-
-For detailed protocols, output formats and analysis instructions, see the [Experiment C README](studies/experience_c/README.md).
-
-## Experiment D — Resampling schemes
-
-### Objective
-
-Compare the influence of different resampling schemes on ancestor selection, particle degeneracy and estimator variability.
-
-The four schemes are:
-
-- Multinomial resampling.
-- Residual resampling.
-- Stratified resampling.
-- Systematic resampling.
-
-### Protocol
-
-- 64 particles.
-- Fixed 8×8 top-left square mask.
-- 100 diffusion transitions.
-- DDIM eta = 1.
-- Final standard deviation = 0.01.
-- Resampling forced at every transition (`ESSrmin = 1.0`).
-
-Forcing resampling at every transition ensures that the four schemes resample at the same steps.
-
-Two complementary studies are conducted:
-
-| Study | Images | Seeds | Runs |
-|---|---:|---:|---:|
-| Single-image study | 1 | 30 | 120 |
-| Shared-image study | 10 | 5 | 200 |
-| Total | | | 320 |
-
-The single-image study uses CIFAR-10 test image 6.
-
-The shared-image study uses the first image of each class from the shared manifest.
-
-### Analysis
-
-The comparison focuses on:
-
-- Number of distinct immediate ancestors.
-- Auxiliary ESS.
-- Surviving initial lineages.
-- Variability of the SMC log normalising constant.
-- Reconstruction accuracy.
-- Computational cost.
-
-The standard ESS cannot distinguish the schemes after resampling because MCGdiff uses a fully adapted APF and the resulting particle weights are uniform.
-
-### Execution
-
-```bash
-uv run --frozen --extra notebooks python studies/experience_d/resampling_methods.py --smoke
-
-uv run --frozen --extra notebooks python studies/experience_d/resampling_methods.py
-
-uv run --frozen --extra notebooks python studies/experience_d/resampling_methods.py --images
-```
-
-Results are stored under:
-
-- `results/experiment_d/`
-- `results/experiment_d_images/`
-
-Set `RUN_STUDY = False` in the analysis notebooks to analyse saved results without launching new simulations.
-
-For detailed instructions:
-
-- [Experiment D README](studies/experience_d/README.md)
-- [Single-image analysis notebook](studies/experience_d/analysis.ipynb)
-- [Shared-image analysis notebook](studies/experience_d/analysis_images.ipynb)
-
-## Experiment F — Gaussian mixture
+## Experiment A — Gaussian mixture
 
 ### Objective
 
@@ -577,24 +348,253 @@ The remaining approximation errors may arise from the SMC approximation, DDIM di
 ### Execution
 
 ```bash
-uv run --extra notebooks python studies/experience_f/gaussian_mixture_study.py --smoke
+uv run --extra notebooks python studies/experience_a/gaussian_mixture_study.py --smoke
 
-uv run --extra notebooks python studies/experience_f/gaussian_mixture_study.py
+uv run --extra notebooks python studies/experience_a/gaussian_mixture_study.py
 ```
 
 The number of independent filters and problem seeds can be adjusted:
 
 ```bash
-uv run --extra notebooks python studies/experience_f/gaussian_mixture_study.py --n-runs 100
+uv run --extra notebooks python studies/experience_a/gaussian_mixture_study.py --n-runs 100
 
-uv run --extra notebooks python studies/experience_f/gaussian_mixture_study.py --n-seeds 3
+uv run --extra notebooks python studies/experience_a/gaussian_mixture_study.py --n-seeds 3
 ```
 
 No pretrained neural network or GPU is required.
 
-Results are stored under `results/experiment_f/`.
+Results are stored under `results/experiment_a/`.
 
-[Experiment F analysis notebook](studies/experience_f/analysis.ipynb)
+[Experiment A analysis notebook](studies/experience_a/analysis.ipynb)
+
+## Experiment B — Number of particles
+
+### Objective
+
+Investigate how increasing the number of particles affects reconstruction accuracy, particle diversity, estimator variability and computational cost.
+
+### Protocol
+
+- Particle counts: 8, 16, 32, 64 and 128.
+- 10 shared CIFAR-10 images, one per class.
+- Five simulation seeds: 0–4.
+- Fixed 8×8 top-left square mask.
+- 100 diffusion transitions.
+- DDIM eta = 1.
+- Final standard deviation = 0.01.
+- Systematic resampling with auxiliary ESS threshold 0.5.
+- Total: 250 runs.
+
+### Analysis
+
+The study investigates:
+
+- Reconstruction MSE on missing coordinates.
+- Within-filter particle variance.
+- Reconstruction variability across independent seeds.
+- Variability of the SMC log normalising constant.
+- Genealogical collapse.
+- Computational cost.
+
+### Execution
+
+```bash
+uv run --frozen --extra notebooks python studies/experience_b/particle_count.py --smoke --images
+
+uv run --frozen --extra notebooks python studies/experience_b/particle_count.py --images
+```
+
+Results are stored under `results/experiment_b/`.
+
+For detailed instructions:
+
+- [Experiment B README](studies/experience_b/README.md)
+- [Analysis notebook](studies/experience_b/analysis.ipynb)
+
+## Experiment C — Resampling schemes
+
+### Objective
+
+Compare the influence of different resampling schemes on ancestor selection, particle degeneracy and estimator variability.
+
+The four schemes are:
+
+- Multinomial resampling.
+- Residual resampling.
+- Stratified resampling.
+- Systematic resampling.
+
+### Protocol
+
+- 64 particles.
+- Fixed 8×8 top-left square mask.
+- 100 diffusion transitions.
+- DDIM eta = 1.
+- Final standard deviation = 0.01.
+- Resampling forced at every transition (`ESSrmin = 1.0`).
+
+Forcing resampling at every transition ensures that the four schemes resample at the same steps.
+
+Two complementary studies are conducted:
+
+| Study | Images | Seeds | Runs |
+|---|---:|---:|---:|
+| Single-image study | 1 | 30 | 120 |
+| Shared-image study | 10 | 5 | 200 |
+| Total | | | 320 |
+
+The single-image study uses CIFAR-10 test image 6.
+
+The shared-image study uses the first image of each class from the shared manifest.
+
+### Analysis
+
+The comparison focuses on:
+
+- Number of distinct immediate ancestors.
+- Auxiliary ESS.
+- Surviving initial lineages.
+- Variability of the SMC log normalising constant.
+- Reconstruction accuracy.
+- Computational cost.
+
+The standard ESS cannot distinguish the schemes after resampling because MCGdiff uses a fully adapted APF and the resulting particle weights are uniform.
+
+### Execution
+
+```bash
+uv run --frozen --extra notebooks python studies/experience_c/resampling_methods.py --smoke
+
+uv run --frozen --extra notebooks python studies/experience_c/resampling_methods.py
+
+uv run --frozen --extra notebooks python studies/experience_c/resampling_methods.py --images
+```
+
+Results are stored under:
+
+- `results/experiment_c/`
+- `results/experiment_c_images/`
+
+Set `RUN_STUDY = False` in the analysis notebooks to analyse saved results without launching new simulations.
+
+For detailed instructions:
+
+- [Experiment C README](studies/experience_c/README.md)
+- [Single-image analysis notebook](studies/experience_c/analysis.ipynb)
+- [Shared-image analysis notebook](studies/experience_c/analysis_images.ipynb)
+
+## Experiment D — Mask geometry
+
+### Objective
+
+Investigate the influence of the geometry of the missing region on reconstruction accuracy, posterior diversity and particle degeneracy.
+
+Two complementary studies are conducted.
+
+### D.1 — Mask position
+
+The size of the square mask is fixed, while its spatial position varies.
+
+Protocol:
+
+- 20 shared CIFAR-10 images.
+- Five simulation seeds: 0–4.
+- Nine spatial positions.
+- Fixed 8×8 square mask.
+- 32 particles.
+- 100 diffusion transitions.
+- DDIM eta = 1.
+- Final standard deviation = 0.01.
+- Systematic resampling.
+- Total: 900 runs.
+
+The nine positions are:
+
+| | Left | Center | Right |
+|---|---|---|---|
+| Top | `top_left` | `top` | `top_right` |
+| Middle | `left` | `center` | `right` |
+| Bottom | `bottom_left` | `bottom` | `bottom_right` |
+
+The number of missing coordinates remains constant across positions, allowing the spatial influence of the mask to be studied independently of the observation dimension.
+
+The analysis compares reconstruction errors, particle diversity, auxiliary ESS and genealogical diversity.
+
+Paired differences against the central position are evaluated using 5,000 class-stratified image-level bootstrap replicates, after averaging over simulation seeds.
+
+Central masks yield the highest average reconstruction error. All eight peripheral positions have pointwise 95% confidence intervals excluding zero, suggesting lower reconstruction errors compared with the central position.
+
+The intervals are exploratory given the limited number of images per class and are not adjusted for multiple comparisons.
+
+Execution:
+
+```bash
+uv run --extra notebooks python -u studies/experience_d/mask_positions.py --pilot --workers 1 --threads 2
+
+uv run --extra notebooks python -u studies/experience_d/mask_positions.py --workers 1 --threads 2
+```
+
+The position runner explicitly uses CUDA.
+
+Results are stored under `results/experiment_d/`.
+
+[Mask position analysis notebook](studies/experience_d/analysis.ipynb)
+
+### D.2 — Mask size
+
+The spatial position of the mask remains central, while its size varies.
+
+Protocol:
+
+- 20 shared CIFAR-10 images.
+- Five simulation seeds: 0–4.
+- Square mask sizes: 4, 8, 12, 16 and 24 pixels.
+- 64 particles.
+- 100 diffusion transitions.
+- DDIM eta = 1.
+- Final standard deviation = 0.01.
+- Systematic resampling with auxiliary ESS threshold 0.5.
+- Total: 500 runs.
+
+Increasing the mask size simultaneously increases the number of missing coordinates and decreases the number of observed coordinates.
+
+The analysis investigates reconstruction accuracy, particle diversity and the influence of observation dimension on particle degeneracy.
+
+Reconstruction errors are measured both on the entire missing region and on a fixed central 4×4 region to support comparisons across mask sizes.
+
+The analysis uses class-stratified image-level bootstrap confidence intervals.
+
+Execution:
+
+```bash
+uv run --frozen --extra notebooks python studies/experience_d/mask_sizes.py pilot
+
+uv run --frozen --extra notebooks python studies/experience_d/mask_sizes.py run --batch-size 32
+```
+
+Results are stored under `results/experiment_d_sizes/`.
+
+[Mask size analysis notebook](studies/experience_d/analysis_sizes.ipynb)
+
+For detailed protocols, output formats and analysis instructions, see the [Experiment D README](studies/experience_d/README.md).
+
+## Particle degeneracy across experiments
+
+Particle degeneracy is studied across the experiments rather than through a separate runner.
+
+The main diagnostics are:
+
+- Standard and auxiliary effective sample size.
+- Maximum normalized auxiliary weight.
+- Resampling frequency.
+- Number of distinct immediate ancestors.
+- Number of surviving initial lineages.
+- Genealogical diversity.
+- Pixel-level particle diversity.
+
+The distinction between standard ESS and auxiliary ESS is particularly important in MCGdiff.
+
+Uniform weights after resampling do not imply that the particle population provides a diverse or accurate approximation of the posterior distribution.
 
 ## Evaluation metrics
 
@@ -659,10 +659,10 @@ The experimental studies use repeated simulations across seeds and, where applic
 
 Confidence intervals are constructed according to the design of each study:
 
-- Experiment A evaluates variability across independent simulation seeds.
-- Experiment C uses class-stratified image-level bootstrap intervals.
-- Experiment D uses bootstrap intervals and statistical comparisons adapted to its single-image and shared-image protocols.
-- Experiment F compares approximate samples against exact posterior samples across independently generated inverse problems.
+- Experiment A compares approximate samples against exact posterior samples across independently generated inverse problems.
+- Experiment B evaluates variability across independent simulation seeds.
+- Experiment C uses bootstrap intervals and statistical comparisons adapted to its single-image and shared-image protocols.
+- Experiment D uses class-stratified image-level bootstrap intervals.
 
 Repeated runs on the same image should not be treated as independent image observations.
 

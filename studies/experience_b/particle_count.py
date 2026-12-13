@@ -19,17 +19,17 @@ every image and every N. Each run is saved as soon as it ends, and finished
 runs are skipped when the script is restarted. A run in progress is
 checkpointed every 25 diffusion steps and resumes from its last checkpoint.
 
-Results go to results/experiment_a/ at the repository root (ignored by Git):
+Results go to results/experiment_b/ at the repository root (ignored by Git):
 particle_study/ for image 6, particle_images/ for the shared images, and
 smoke_* folders for --smoke.
 
 Usage (from the repository root):
 
-    python studies/experience_a/particle_count.py --smoke --images   # quick check first
-    python studies/experience_a/particle_count.py                    # image 6
-    python studies/experience_a/particle_count.py --images           # 10 images
-    python studies/experience_a/particle_count.py --images --per-class 2   # 20 images
-    python studies/experience_a/particle_count.py --images --out-dir /content/drive/MyDrive/particle_images
+    python studies/experience_b/particle_count.py --smoke --images   # quick check first
+    python studies/experience_b/particle_count.py                    # image 6
+    python studies/experience_b/particle_count.py --images           # 10 images
+    python studies/experience_b/particle_count.py --images --per-class 2   # 20 images
+    python studies/experience_b/particle_count.py --images --out-dir /content/drive/MyDrive/particle_images
 """
 
 import argparse
@@ -58,7 +58,7 @@ from mcgdiff_inpainting.mcgdiff import MCGdiff
 ROOT = Path(__file__).resolve().parents[2]   # repository root
 SHARED_IMAGES = ROOT / "studies" / "shared" / "cifar10_test_20_seed42.json"
 DATA_DIR = ROOT / "src" / "data"              # CIFAR-10 cache
-RESULTS_DIR = ROOT / "results" / "experiment_a"
+RESULTS_DIR = ROOT / "results" / "experiment_b"
 
 # Settings shared by every run (the image is recorded separately).
 CONFIG = {

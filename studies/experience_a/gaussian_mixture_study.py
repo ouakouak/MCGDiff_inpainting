@@ -1,5 +1,5 @@
 """
-Experiment F: validate the MCGdiff weights on a Gaussian-mixture prior.
+Experiment A: validate the MCGdiff weights on a Gaussian-mixture prior.
 
 On images the true posterior is unknown, so one cannot tell whether MCGdiff
 samples the right distribution. Here the prior is a mixture of 25 Gaussians
@@ -82,11 +82,11 @@ is at most one of them.
 
 Usage (from the repository root)::
 
-    uv run python studies/experience_f/gaussian_mixture_study.py --smoke  # quick check first
-    uv run python studies/experience_f/gaussian_mixture_study.py           # full study (R = 30 filters)
-    uv run python studies/experience_f/gaussian_mixture_study.py --n-runs 100   # more filters per problem
-    uv run python studies/experience_f/gaussian_mixture_study.py --n-seeds 3    # fewer problems per (d_x, d_y)
-    uv run python studies/experience_f/gaussian_mixture_study.py --out-dir /some/folder
+    uv run python studies/experience_a/gaussian_mixture_study.py --smoke  # quick check first
+    uv run python studies/experience_a/gaussian_mixture_study.py           # full study (R = 30 filters)
+    uv run python studies/experience_a/gaussian_mixture_study.py --n-runs 100   # more filters per problem
+    uv run python studies/experience_a/gaussian_mixture_study.py --n-seeds 3    # fewer problems per (d_x, d_y)
+    uv run python studies/experience_a/gaussian_mixture_study.py --out-dir /some/folder
 
 If the process stops, run the same command again: it resumes where it ended.
 """
@@ -158,7 +158,7 @@ SMOKE_SEEDS = [0]
 N_REFERENCE_PLOT = 2000  # reference points kept for the scatter plots
 
 # Results are stored at the root of the repository.
-DEFAULT_RESULTS_DIR = ROOT / "results" / "experiment_f"
+DEFAULT_RESULTS_DIR = ROOT / "results" / "experiment_a"
 
 
 def smoke_dir(results_dir):
@@ -211,7 +211,7 @@ def run_stem(out_dir, d_x, d_y, N, R, method, seed):
 
 
 def run_grid():
-    """Return the Experiment-F problem dimensions at the fixed particle count."""
+    """Return the Experiment-A problem dimensions at the fixed particle count."""
     return [(d_x, d_y, N_PARTICLES) for d_x, d_y in PROBLEM_CONFIGS]
 
 
@@ -505,7 +505,7 @@ def parse_args():
         ``n_seeds`` (int or None) and ``n_runs`` (int or None).
     """
     parser = argparse.ArgumentParser(
-        description="Experiment F: MCGdiff weights on a Gaussian-mixture prior."
+        description="Experiment A: MCGdiff weights on a Gaussian-mixture prior."
     )
     parser.add_argument(
         "--smoke",
@@ -517,7 +517,7 @@ def parse_args():
         "--out-dir",
         type=Path,
         default=None,
-        help="results folder (default: results/experiment_f at the root of the "
+        help="results folder (default: results/experiment_a at the root of the "
         "repository; '_smoke' is appended with --smoke)",
     )
     parser.add_argument(
