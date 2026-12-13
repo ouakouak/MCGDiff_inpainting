@@ -1,7 +1,6 @@
 # Datasets
 data/
 src/data/
-src/results/
 
 # Python
 .venv/

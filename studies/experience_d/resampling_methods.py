@@ -56,12 +56,16 @@ progress is checkpointed every 25 diffusion steps and resumes from its last
 checkpoint, which makes the study safe against Google Colab disconnections
 when the results live on Drive.
 
-Usage (from the MCGDiff_inpainting folder)::
+Usage (from the root of the repository)::
 
-    python src/run_resampling_study.py --smoke    # quick check first
-    python src/run_resampling_study.py            # study on image 6
-    python src/run_resampling_study.py --images   # one image per class
-    python src/run_resampling_study.py --out-dir /some/folder
+    python studies/experience_d/resampling_methods.py --smoke    # quick check
+    python studies/experience_d/resampling_methods.py            # image 6
+    python studies/experience_d/resampling_methods.py --images   # 10 images
+    python studies/experience_d/resampling_methods.py --out-dir /some/folder
+
+Results go to ``results/experiment_d`` and ``results/experiment_d_images``
+(ignored by Git), or to Google Drive on Colab and ``/kaggle/working`` on
+Kaggle; see ``default_results_dir``.
 
 If the process stops, run the same command again: it resumes where it ended.
 """
@@ -90,7 +94,9 @@ from mcgdiff_inpainting.images import (
 )
 from mcgdiff_inpainting.mcgdiff import MCGdiff
 
-SRC = Path(__file__).resolve().parent
+# Root of the repository: studies/experience_d/ is two levels below it.
+ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = ROOT / "src" / "data"  # CIFAR-10 archive, shared with the other studies
 
 # Image, mask and diffusion settings shared with the other experiments.
 CONFIG = {
@@ -113,7 +119,7 @@ BATCH_SIZE = 8
 CHECKPOINT_EVERY = 25  # diffusion steps
 
 # Study on the images shared by the group (--images).
-SHARED_IMAGES = SRC.parent / "studies" / "shared" / "cifar10_test_20_seed42.json"
+SHARED_IMAGES = ROOT / "studies" / "shared" / "cifar10_test_20_seed42.json"
 # Images per class, taken in the order of the shared file. The file holds two
 # random images per class; the first of each class is itself a random image, so
 # this rule picks 10 images fixed in advance, common to the whole group.
@@ -138,7 +144,12 @@ SMOKE_N_IMAGES = 2
 # output folder on Kaggle (kept by "Save & Run All"), the repository otherwise.
 DRIVE_ROOT = Path("/content/drive/MyDrive")
 KAGGLE_ROOT = Path("/kaggle/working")
-STUDY_NAMES = {False: "resampling_study", True: "resampling_images"}
+# Folder names. Local runs follow the group convention (results/experiment_d...).
+# On Drive and Kaggle the names used by the runs already made are kept, so
+# those results stay readable without moving anything.
+LOCAL_NAMES = {False: "experiment_d", True: "experiment_d_images"}
+REMOTE_NAMES = {False: "resampling_study", True: "resampling_images"}
+MODEL_ID = "google/ddpm-cifar10-32"
 
 
 def running_on_kaggle():
@@ -179,10 +190,11 @@ def default_results_dir(images=False):
     Returns
     -------
     pathlib.Path
-        ``MyDrive/mcgdiff/results/<study>`` on Colab,
-        ``/kaggle/working/results/<study>`` on Kaggle and
-        ``src/results/<study>`` elsewhere, where ``<study>`` is
-        ``resampling_study`` or ``resampling_images``.
+        ``MyDrive/mcgdiff/results/<remote>`` on Colab,
+        ``/kaggle/working/results/<remote>`` on Kaggle, where ``<remote>`` is
+        ``resampling_study`` or ``resampling_images``, and
+        ``results/experiment_d`` or ``results/experiment_d_images`` at the
+        root of the repository elsewhere.
 
     Raises
     ------
@@ -190,11 +202,11 @@ def default_results_dir(images=False):
         On Colab when Google Drive is not mounted: results written to the
         runtime disk would be lost at the next disconnection.
     """
-    name = STUDY_NAMES[images]
+    name = REMOTE_NAMES[images]
     if running_on_kaggle():
         return KAGGLE_ROOT / "results" / name
     if not running_on_colab():
-        return SRC / "results" / name
+        return ROOT / "results" / LOCAL_NAMES[images]
     if not DRIVE_ROOT.is_dir():
         raise SystemExit(
             "Google Drive is not mounted. Run "
@@ -308,6 +320,25 @@ def load_shared_images(path, data_dir, per_class=IMAGES_PER_CLASS):
     return images
 
 
+def model_revision():
+    """
+    Return the revision of the pretrained model found in the local cache.
+
+    Returns
+    -------
+    str or None
+        Commit hash of ``google/ddpm-cifar10-32`` in the Hugging Face cache
+        (the folder name under ``snapshots``), or None if it is not cached.
+    """
+    try:
+        from huggingface_hub import try_to_load_from_cache
+
+        path = try_to_load_from_cache(MODEL_ID, "model_index.json")
+    except ImportError:
+        return None
+    return Path(path).parent.name if isinstance(path, str) else None
+
+
 def environment(device, batch_size):
     """
     Describe the code and software that produced a run.
@@ -322,13 +353,13 @@ def environment(device, batch_size):
     Returns
     -------
     dict
-        Git commit of the repository (None outside a git checkout), library
-        versions, GPU name (or ``"cpu"``) and batch size. Stored in each
+        Git commit of the repository (None outside a git checkout), model
+        revision, library versions, GPU name (or ``"cpu"``) and batch size. Stored in each
         summary so that a result can be traced and reproduced.
     """
     try:
         commit = subprocess.run(
-            ["git", "-C", str(SRC), "rev-parse", "HEAD"],
+            ["git", "-C", str(ROOT), "rev-parse", "HEAD"],
             capture_output=True,
             text=True,
             check=True,
@@ -338,6 +369,7 @@ def environment(device, batch_size):
     gpu = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"
     return {
         "git_commit": commit,
+        "model_revision": model_revision(),
         "torch_version": torch.__version__,
         "particles_version": getattr(particles, "__version__", None),
         "numpy_version": np.__version__,
@@ -619,7 +651,8 @@ def parse_args():
         type=Path,
         default=None,
         help="results folder (default: Google Drive on Colab, /kaggle/working "
-        "on Kaggle, src/results otherwise; '_smoke' is appended with --smoke)",
+        "on Kaggle, results/experiment_d otherwise; '_smoke' is appended with "
+        "--smoke)",
     )
     return parser.parse_args()
 
@@ -632,11 +665,11 @@ def main():
     n_particles = N
     if args.images:
         seeds, batch_size = list(range(args.n_seeds)), IMAGES_BATCH_SIZE
-        images = load_shared_images(SHARED_IMAGES, SRC / "data", args.per_class)
+        images = load_shared_images(SHARED_IMAGES, DATA_DIR, args.per_class)
     else:
         seeds, batch_size = SEEDS, BATCH_SIZE
         image, _ = load_cifar10_test_image(
-            index=CONFIG["image_index"], data_dir=SRC / "data"
+            index=CONFIG["image_index"], data_dir=DATA_DIR
         )
         images = [(CONFIG["image_index"], None, image)]
     batch_size = args.batch_size or batch_size
