@@ -6,7 +6,7 @@ samples the right distribution. Here the prior is a mixture of 25 Gaussians
 (Section 3 and Appendix B.3.1 of the paper). Two things become exact:
 
 - the score of every noisy marginal, so the diffusion model needs no neural
-  network (``mcgdiff_inpainting.gaussian_mixture.GMDiffusion``);
+  network (``gaussian_mixture.GMDiffusion``);
 - the posterior of a noiseless linear inverse problem ``y = A x*``, which is
   a Gaussian mixture from which exact samples can be drawn.
 
@@ -80,13 +80,13 @@ is restarted. There is no mid-run checkpoint: a (problem, method) lasts
 seconds to a few minutes (no network, no GPU), so the loss on a disconnection
 is at most one of them.
 
-Usage (from the MCGDiff_inpainting folder)::
+Usage (from the repository root)::
 
-    python src/run_gm_study.py --smoke        # quick check first
-    python src/run_gm_study.py                # full study (R = 30 filters)
-    python src/run_gm_study.py --n-runs 100   # more filters per problem
-    python src/run_gm_study.py --n-seeds 3    # fewer problems per (d_x, d_y)
-    python src/run_gm_study.py --out-dir /some/folder
+    uv run python studies/experience_f/gaussian_mixture_study.py --smoke  # quick check first
+    uv run python studies/experience_f/gaussian_mixture_study.py           # full study (R = 30 filters)
+    uv run python studies/experience_f/gaussian_mixture_study.py --n-runs 100   # more filters per problem
+    uv run python studies/experience_f/gaussian_mixture_study.py --n-seeds 3    # fewer problems per (d_x, d_y)
+    uv run python studies/experience_f/gaussian_mixture_study.py --out-dir /some/folder
 
 If the process stops, run the same command again: it resumes where it ended.
 """
@@ -101,7 +101,7 @@ import pandas as pd
 import particles
 
 from mcgdiff_inpainting.diagnostics import SMCDiagnostics
-from mcgdiff_inpainting.gaussian_mixture import (
+from gaussian_mixture import (
     GMDiffusion,
     GuidedProposalNoWeights,
     SlicedWassersteinReference,
@@ -112,7 +112,7 @@ from mcgdiff_inpainting.gaussian_mixture import (
 )
 from mcgdiff_inpainting.mcgdiff import MCGdiff
 
-SRC = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[2]
 
 CONFIG = {
     "n_particles": 64,
@@ -157,9 +157,8 @@ SMOKE_SEEDS = [0]
 
 N_REFERENCE_PLOT = 2000  # reference points kept for the scatter plots
 
-# Results are stored locally at the root of the repository.
-PROJECT_ROOT = SRC.parent
-DEFAULT_RESULTS_DIR = PROJECT_ROOT / "results" / "gm_study"
+# Results are stored at the root of the repository.
+DEFAULT_RESULTS_DIR = ROOT / "results" / "experiment_f"
 
 
 def smoke_dir(results_dir):
@@ -518,7 +517,7 @@ def parse_args():
         "--out-dir",
         type=Path,
         default=None,
-        help="results folder (default: results/gm_study at the root of the "
+        help="results folder (default: results/experiment_f at the root of the "
         "repository; '_smoke' is appended with --smoke)",
     )
     parser.add_argument(
