@@ -22,21 +22,62 @@ where $p_t$ is the diffusion marginal and $g_t^y$ is a guiding potential based o
 
 ``` text
 MCGDiff_inpainting/
+│
 ├── .gitignore
+├── .python-version
+├── README.md
 ├── pyproject.toml
 ├── uv.lock
-├── README.md
-└── src/
-    ├── mcgdiff_inpainting/
-    │   ├── __init__.py
-    │   ├── diffusion.py
-    │   ├── mcgdiff.py
-    │   ├── images.py
-    │   ├── experiments.py
-    │   └── diagnostics.py
-    ├── notebooks/
-    │   └── test_inpainting_final.ipynb
-    └── data/                       # Local dataset cache, ignored by Git
+│
+├── src/
+│   ├── mcgdiff_inpainting/
+│   │   ├── __init__.py
+│   │   ├── diffusion.py
+│   │   ├── mcgdiff.py
+│   │   ├── images.py
+│   │   ├── diagnostics.py
+│   │   └── experiments.py
+│   │
+│   ├── notebooks/
+│   │   └── test_inpainting_final.ipynb
+│   │
+│   └── select_study_images.py
+│
+├── studies/
+│   │
+│   ├── shared/
+│   │   ├── cifar10_test_20_seed42.json
+│   │   └── cifar10_test_20_seed42.png
+│   │
+│   ├── experience_a/
+│   │   ├── particle_count.py
+│   │   ├── analysis.ipynb
+│   │   └── README.md
+│   │
+│   ├── experience_b/
+│   │   ├── particle_degeneracy.py
+│   │   ├── analysis.ipynb
+│   │   └── README.md
+│   │
+│   ├── experience_c/
+│   │   ├── mask_positions.py
+│   │   ├── mask_sizes.py
+│   │   ├── analysis_positions.ipynb
+│   │   ├── analysis_sizes.ipynb
+│   │   └── README.md
+│   │
+│   └── experience_d/
+│       ├── resampling_methods.py
+│       ├── analysis.ipynb
+│       └── README.md
+│
+└── results/                         # Ignored by Git
+    ├── experiment_a/
+    ├── experiment_b/
+    ├── experiment_c/
+    ├── experiment_c_sizes/
+    └── experiment_d/
+                       # Local dataset cache, ignored by Git
 ```
 
 ### `diffusion.py`
