@@ -19,13 +19,17 @@ every image and every N. Each run is saved as soon as it ends, and finished
 runs are skipped when the script is restarted. A run in progress is
 checkpointed every 25 diffusion steps and resumes from its last checkpoint.
 
-Usage (from the MCGDiff_inpainting folder):
+Results go to results/experiment_a/ at the repository root (ignored by Git):
+particle_study/ for image 6, particle_images/ for the shared images, and
+smoke_* folders for --smoke.
 
-    python src/run_particle_study.py --smoke              # quick check first
-    python src/run_particle_study.py                      # image 6
-    python src/run_particle_study.py --images             # 10 images
-    python src/run_particle_study.py --images --per-class 2   # 20 images
-    python src/run_particle_study.py --images --out-dir /content/drive/MyDrive/particle_images
+Usage (from the repository root):
+
+    python studies/experience_a/particle_count.py --smoke --images   # quick check first
+    python studies/experience_a/particle_count.py                    # image 6
+    python studies/experience_a/particle_count.py --images           # 10 images
+    python studies/experience_a/particle_count.py --images --per-class 2   # 20 images
+    python studies/experience_a/particle_count.py --images --out-dir /content/drive/MyDrive/particle_images
 """
 
 import argparse
@@ -51,8 +55,10 @@ from mcgdiff_inpainting.images import (
 )
 from mcgdiff_inpainting.mcgdiff import MCGdiff
 
-SRC = Path(__file__).resolve().parent
-SHARED_IMAGES = SRC.parent / "studies" / "shared" / "cifar10_test_20_seed42.json"
+ROOT = Path(__file__).resolve().parents[2]   # repository root
+SHARED_IMAGES = ROOT / "studies" / "shared" / "cifar10_test_20_seed42.json"
+DATA_DIR = ROOT / "src" / "data"              # CIFAR-10 cache
+RESULTS_DIR = ROOT / "results" / "experiment_a"
 
 # Settings shared by every run (the image is recorded separately).
 CONFIG = {
@@ -207,7 +213,7 @@ def main():
     parser.add_argument("--batch-size", type=int, default=BATCH_SIZE)
     args = parser.parse_args()
 
-    data_dir = SRC / "data"
+    data_dir = DATA_DIR
     if args.images:
         images = load_shared_images(data_dir, args.per_class)
         default_dir = "particle_images"
@@ -221,7 +227,7 @@ def main():
         CONFIG["n_steps"] = 10
         n_values, seeds, images = [4], [0], images[:2]
         default_dir = "smoke_" + default_dir
-    out_dir = args.out_dir or SRC / "results" / default_dir
+    out_dir = args.out_dir or RESULTS_DIR / default_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     print(f"{len(images)} image(s), seeds {seeds}, N {n_values} -> {out_dir}", flush=True)
 
