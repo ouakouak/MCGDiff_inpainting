@@ -7,6 +7,15 @@ src/results/
 .venv/
 __pycache__/
 *.pyc
+.pytest_cache/
 
 # Jupyter
 .ipynb_checkpoints/
+
+# Experimental results
+results/
+
+# Archives and logs
+*.tar.gz
+*.zip
+*.log
